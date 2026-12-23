@@ -352,7 +352,7 @@ export function getThingsListTitle(
         case 'upcoming': return tFallback(t, 'agenda.upcoming', 'Upcoming');
         case 'anytime': return tFallback(t, 'things.anytime', 'Anytime');
         case 'someday': return tFallback(t, 'status.someday', 'Someday');
-        case 'logbook': return tFallback(t, 'things.logbook', 'Logbook');
+        case 'logbook': return tFallback(t, 'things.logbook', 'Archive');
         case 'waiting': return tFallback(t, 'nav.waiting', 'Waiting');
         default: return tFallback(t, 'nav.reference', 'Reference');
     }
@@ -368,7 +368,7 @@ export function getThingsGroupTitle(
     switch (group.kind) {
         case 'evening': return tFallback(t, 'things.evening', 'This Evening');
         case 'later': return tFallback(t, 'things.later', 'Later');
-        case 'completed': return tFallback(t, 'things.logbook', 'Logbook');
+        case 'completed': return tFallback(t, 'things.logbook', 'Archive');
         case 'day':
             return group.key === getThingsUpcomingDays(now)[0]
                 ? tFallback(t, 'quickDate.tomorrow', 'Tomorrow')

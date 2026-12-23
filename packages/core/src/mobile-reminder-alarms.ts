@@ -28,8 +28,6 @@ export const REMINDER_NOTIFICATION_EVENT_RESCHEDULE_DELAY_MS = 250;
 export const REMINDER_STORE_RESCHEDULE_DELAY_MS = 2_500;
 export const TASK_REMINDER_SNOOZE_MINUTES = 10;
 
-const POMODORO_IMMEDIATE_WINDOW_MS = 1_000;
-
 export type ReminderAlarmConfig = {
     title: string;
     message: string;
@@ -386,28 +384,6 @@ export function isReminderOwnerGone(key: string, tasks: ReadonlyMap<string, Task
         || (key.startsWith('project:') && (!project || Boolean(project.deletedAt) || project.status === 'archived'));
 }
 
-export type PomodoroAlarmEntry = {
-    id?: number;
-    fireAtMs?: number;
-    phase?: string;
-    notifiedImmediately?: boolean;
-};
-
-export const isExplicitPomodoroAlarmCancellation = (reason: string): boolean => reason !== 'timer-not-running';
-
-export const isPomodoroAlarmDue = (entry: PomodoroAlarmEntry | null | undefined, atMs: number): boolean => (
-    entry?.fireAtMs !== undefined && entry.fireAtMs <= atMs
-);
-
-export function isPomodoroAlarmUnchanged(previous: PomodoroAlarmEntry | null, fireAtMs: number, phase: string): boolean {
-    const samePhase = !previous?.phase || !phase || previous.phase === phase;
-    return previous?.fireAtMs === fireAtMs && samePhase;
-}
-
-export const isPomodoroAlarmImmediate = (fireAtMs: number, nowMs: number): boolean => fireAtMs <= nowMs + POMODORO_IMMEDIATE_WINDOW_MS;
-
-const pomodoroData = (data?: Record<string, string>) => ({ kind: 'pomodoro', ...(data ?? {}) });
-
 export function buildImmediateNotificationDetails(title: string, message?: string, data?: Record<string, string>): Record<string, unknown> {
     return {
         title,
@@ -421,27 +397,6 @@ export function buildImmediateNotificationDetails(title: string, message?: strin
         play_sound: true,
         use_big_text: true,
         vibrate: false,
-        data: pomodoroData(data),
+        data: { ...(data ?? {}) },
     };
 }
-
-export function buildPomodoroAlarmDetails(title: string, message: string, data?: Record<string, string>): Record<string, unknown> {
-    return {
-        title,
-        message: normalizeNotificationMessage(title, message),
-        channel: REMINDER_NOTIFICATION_CHANNEL,
-        auto_cancel: true,
-        small_icon: REMINDER_SMALL_ICON,
-        color: REMINDER_NOTIFICATION_COLOR,
-        has_button: false,
-
-        has_complete_action: false,
-        loop_sound: false,
-        play_sound: true,
-        schedule_type: 'once',
-        use_big_text: true,
-        vibrate: false,
-        data: pomodoroData(data),
-    };
-}
-

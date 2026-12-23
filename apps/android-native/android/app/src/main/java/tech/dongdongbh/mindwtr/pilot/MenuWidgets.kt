@@ -130,7 +130,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                 else if (screen != MenuScreen.Projects || openProjectId == null) MenuHeader(title, enabled = failedAction == null, onBack = menu::closeScreen,
                     area = if (showsAreaFilter(screen)) model else null,
 
-                    right = if (list == "reference" || list == "done") { { OverflowTrigger(plain = true) { menu.openDialog("overflow") } } } else null)
+                    right = if (list == "done") { { OverflowTrigger(plain = true) { menu.openDialog("overflow") } } } else null)
                 error?.let { message ->
                     FailureBanner(message) {
                         if (failedAction == null) RetryButton({ menu.retryRead() }, !busy, "read-retry")
@@ -146,13 +146,11 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         "anytime" -> AnytimeList(model, Modifier.fillMaxSize())
                         "waiting" -> PullToSync(model, Modifier.fillMaxSize()) { WaitingList(model) }
                         "someday" -> PullToSync(model, Modifier.fillMaxSize()) { SomedayList(model) }
-                        "reference", "done" -> StatusList(model)
+                        "done" -> StatusList(model)
                         "archive" -> PullToSync(model, Modifier.fillMaxSize()) { ArchiveList(model) }
-                        "contexts" -> PullToSync(model, Modifier.fillMaxSize()) { ContextsList(model) }
                         "trash" -> PullToSync(model, Modifier.fillMaxSize()) { TrashList(model) }
                         "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
                         "calendar" -> CalendarList(model)
-                        "board" -> BoardList(model)
                         "settings" -> SettingsList(model)
                         "savedSearch" -> SavedSearchList(model)
                         "widgetList" -> WidgetList(model)
@@ -188,7 +186,6 @@ fun QuickList(model: InboxViewModel, modifier: Modifier) = with(model) {
     BackHandler(enabled = failedAction == null && menu.dialog != null) { menu.backInDialog() }
     Box(modifier) {
         when (menu.list) {
-            "contexts" -> PullToSync(model, Modifier.fillMaxSize()) { ContextsList(model) }
             "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
             "calendar" -> CalendarList(model)
         }
@@ -509,8 +506,7 @@ fun MenuDialogs(model: InboxViewModel) = with(model.menu) {
     val controls = if (list == "inbox") view?.optJSONObject("toolbar") else view
     when (open.optString("kind")) {
         "overflow" -> view?.let { OverflowFor(model, it, open) }
-        "filters" -> view?.let { FilterSheet(model.menu, if (list == "contexts") JSONObject(it.toString()).put("chips", it.optJSONArray("filterChips") ?: JSONArray()) else it, open,
-            onSave = if (list == "contexts" && it.optBoolean("canSave")) ({ openContextsSave() }) else null) }
+        "filters" -> view?.let { FilterSheet(model.menu, it, open) }
         "sort" -> controls?.getJSONObject("sort")?.let { modal ->
             ChoiceModal(model, modal.getString("title"), modal.menuObjects("options").map { option ->
                 val value = option.optJSONObject("edit")?.getString("sortBy") ?: option.getString("value")
@@ -534,7 +530,7 @@ fun MenuDialogs(model: InboxViewModel) = with(model.menu) {
         "bulkMore" -> BulkMoreSheet(model)
         "organize" -> OrganizeDialog(model, open)
         "move" -> MoveDialog(model, open)
-        "newSection", "addTask", "contextsSave" -> CreateDialog(model, open)
+        "newSection", "addTask" -> CreateDialog(model, open)
         "tokens" -> TokenPicker(model, open)
         "startReview", "reviewScope", "reviewMove", "reviewTag" -> ReviewDialog(model, open)
         "projectTask" -> ProjectTaskPrompt(model, open)
@@ -948,17 +944,16 @@ private fun CreateDialog(model: InboxViewModel, open: JSONObject) = with(model.m
     val theme = LocalTheme.current
     val c = theme.colors
     val section = open.getString("kind") == "newSection"
-    val contextsSave = open.getString("kind") == "contextsSave"
     val action = createAction()
     val owed = model.failedAction != null && model.failedAction == action
     val canSave = action != null && model.writable && !model.busy && (model.failedAction == null || owed)
     val addText = page?.view?.optJSONObject("text")?.optJSONObject("addTask")
     DialogCard(model, dismissible = false) {
-        Text(if (section) t("viewSections.add") else if (contextsSave) t("savedFilters.saveTitle") else open.getString("title"), style = rnText(17, 700), color = c.text, modifier = Modifier.semantics { heading() })
+        Text(if (section) t("viewSections.add") else open.getString("title"), style = rnText(17, 700), color = c.text, modifier = Modifier.semantics { heading() })
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        val label = if (section) t("viewSections.nameHint") else if (contextsSave) t("savedFilters.namePlaceholder") else addText?.getString("inputLabel").orEmpty()
-        val placeholder = if (section) t("viewSections.namePlaceholder") else if (contextsSave) t("savedFilters.namePlaceholder") else addText?.getString("placeholder").orEmpty()
+        val label = if (section) t("viewSections.nameHint") else addText?.getString("inputLabel").orEmpty()
+        val placeholder = if (section) t("viewSections.namePlaceholder") else addText?.getString("placeholder").orEmpty()
         val shape = Corners.controlShape
         val text = open.optString("text")
         BasicTextField(text, { typeDialog(it) }, enabled = !owed && !model.busy, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text),

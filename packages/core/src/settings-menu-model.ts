@@ -70,7 +70,7 @@ function derivedRowKeys(row: SettingsMenuRowId): string[] {
 
 const MOBILE_ROW_EXTRA_KEYS: Record<SettingsMenuRowId, readonly string[]> = {
     general: ['settings.theme', 'settings.privacy', 'settings.appSearchLabel'],
-    gtd: ['settings.gtdMobile.pomodoroSettings', 'settings.dailyReviewConfig'],
+    gtd: ['settings.dailyReviewConfig'],
 
     manage: ['areas.manage', 'contexts.title', 'tags.title', 'settings.unassignedAreaColor'],
     notifications: [

@@ -92,13 +92,6 @@ data class ProjectsViewState(val collapsedAreas: Set<String>, val showDeferred: 
 
 const val DONE_VIEW_KEY = "mindwtr:view:done:v1"
 
-const val REFERENCE_GROUP_BY_KEY = "mindwtr:view:reference:groupBy:v1"
-
-val REFERENCE_GROUP_BY_OPTIONS = setOf("none", "context", "area", "project", "tag")
-
-
-fun referenceGroupBy(visit: String?, saved: String?): String? = visit ?: saved?.takeIf { it in REFERENCE_GROUP_BY_OPTIONS }
-
 const val ARCHIVED_VIEW_KEY = "mindwtr:view:archived:v1"
 
 

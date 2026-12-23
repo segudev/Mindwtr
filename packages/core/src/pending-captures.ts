@@ -70,15 +70,6 @@ export type PendingDefer = {
     source?: string;
 };
 
-export type PendingPomodoro = {
-    kind: 'pomodoro';
-    id: string;
-    action: 'start' | 'pause' | 'reset';
-    taskId?: string;
-    createdAt?: string;
-    source?: string;
-};
-
 export type PendingChecklist = {
     kind: 'checklist';
     id: string;
@@ -91,7 +82,7 @@ export type PendingChecklist = {
     source: 'apple-watch';
 };
 
-export type PendingQueueItem = PendingChecklist | PendingCapture | PendingCompletion | PendingAudioCapture | PendingDefer | PendingPomodoro;
+export type PendingQueueItem = PendingChecklist | PendingCapture | PendingCompletion | PendingAudioCapture | PendingDefer;
 
 const trimOrUndefined = (value: unknown): string | undefined => {
     if (typeof value !== 'string') return undefined;
@@ -210,12 +201,6 @@ export function parsePendingCapture(raw: string): PendingQueueItem | null {
         if (!taskId || !startDate || !isValidDateOnly(startDate)) return null;
         return { kind: 'defer', id, taskId, startDate, ...(createdAt ? { createdAt } : {}), ...(source ? { source } : {}) };
     }
-    if (record.kind === 'pomodoro') {
-        const taskId = trimOrUndefined(record.taskId);
-        const action = record.action;
-        if (action !== 'start' && action !== 'pause' && action !== 'reset') return null;
-        return { kind: 'pomodoro', id, action, ...(taskId ? { taskId } : {}), ...(createdAt ? { createdAt } : {}), ...(source ? { source } : {}) };
-    }
     if (record.kind !== undefined && record.kind !== 'capture' && record.kind !== 'text') return null;
     const title = trimOrUndefined(record.title);
     if (!title) return null;
@@ -298,7 +283,6 @@ export type PendingCaptureStoreDeps = {
     getProjects?: () => Project[];
 
     flushPendingSave?: () => Promise<void>;
-    applyPomodoroCommand?: (command: PendingPomodoro) => Promise<'applied' | 'already-applied' | 'stale'>;
 };
 
 
@@ -582,7 +566,6 @@ export async function drainPendingCaptureQueue(deps: PendingCaptureDrainDeps): P
         getTasks,
         getProjects,
         flushPendingSave,
-        applyPomodoroCommand,
         queue,
         lastApplied,
         log,
@@ -645,7 +628,6 @@ export async function drainPendingCaptureQueue(deps: PendingCaptureDrainDeps): P
     const isWatchCommand = (capture: PendingQueueItem | null) => (
         capture?.kind === 'checklist'
         || capture?.kind === 'defer'
-        || capture?.kind === 'pomodoro'
         || (capture?.kind === 'complete' && capture.source === 'apple-watch')
     );
     const watchCommands = entries
@@ -849,23 +831,6 @@ export async function drainPendingCaptureQueue(deps: PendingCaptureDrainDeps): P
             void log.info('Watch command ingested', {
                 scope: 'capture',
                 extra: { releaseCheck: WATCH_COMMAND_RELEASE_CHECK, kind: 'defer', outcome },
-            });
-            continue;
-        }
-
-        if (capture.kind === 'pomodoro') {
-            if (!applyPomodoroCommand) continue;
-            const outcome = await applyPomodoroCommand(capture).catch(() => null);
-            if (!outcome) continue;
-            try {
-                await queue.delete(name);
-            } catch {
-                continue;
-            }
-            ingested += 1;
-            void log.info('Watch command ingested', {
-                scope: 'capture',
-                extra: { releaseCheck: WATCH_COMMAND_RELEASE_CHECK, kind: 'pomodoro', action: capture.action, outcome },
             });
             continue;
         }

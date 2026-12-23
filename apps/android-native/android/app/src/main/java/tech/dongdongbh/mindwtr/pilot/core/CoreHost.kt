@@ -662,25 +662,6 @@ class CoreHost(
     fun remindersCycle(mode: String, key: String = ""): JSONObject = callAsync("remindersCycle", mode, key)
 
 
-    fun pomodoroAlarmPlan(granted: Boolean, raw: String?, scope: String, pending: String, delivered: String): JSONObject =
-        callAsync("pomodoroAlarmPlan", granted, raw, scope, pending, delivered)
-
-
-    fun pomodoroAlarmSaved(outcome: String): JSONObject = callAsync("pomodoroAlarmSaved", outcome)
-
-
-    fun pomodoroPanelRead(presentation: String): JSONObject = callAsync("pomodoroPanelRead", presentation)
-
-
-    fun pomodoroTasks(json: String): JSONObject = callAsync("pomodoroTasks", json)
-
-
-    fun pomodoroTransitionPrepare(request: String): JSONObject = callAsync("pomodoroTransitionPrepare", request)
-
-
-    fun pomodoroTransitionCommit(planJSON: String): JSONObject = callAsync("pomodoroTransitionCommit", planJSON, false)
-
-
     fun reminderDone(requestId: String, taskId: String): JSONObject = callAsync("reminderDone", requestId, taskId)
 
 

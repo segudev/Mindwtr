@@ -245,7 +245,6 @@ export * from './log-breadcrumbs';
 export * from './pomodoro';
 export * from './pomodoro-session';
 export * from './pomodoro-work';
-export * from './native-pomodoro-panel';
 export * from './color-constants';
 export * from './task-accent-color';
 export * from './backup-transfer';

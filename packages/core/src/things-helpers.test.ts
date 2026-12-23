@@ -82,7 +82,7 @@ it('ranks late exact matches before prefixes and respects operators, tombstones 
     expect(find('cafe', 3).map(row => row.id)).toEqual(['2', '1', 'cafe']);
     expect(find('#work -status:done due:tomorrow').filter(row => row.kind === 'task').map(row => row.id)).toEqual(['2']);
     expect(find('#work').some(row => row.kind === 'tag')).toBe(true);
-    expect(find('cafe').map(row => [row.id, row.subtitle])).toEqual([['2', 'Upcoming'], ['1', 'Anytime'], ['0', 'Logbook'], ['cafe', 'cafe']]);
+    expect(find('cafe').map(row => [row.id, row.subtitle])).toEqual([['2', 'Upcoming'], ['1', 'Anytime'], ['0', 'Archive'], ['cafe', 'cafe']]);
     expect(find('missing').map(row => row.kind)).toEqual(['search']);
 });
 

@@ -68,6 +68,7 @@ export function ThingsFind({ onNavigate }: Props) {
                 window.dispatchEvent(new CustomEvent('mindwtr:full-search', { detail }));
                 return;
             }
+            if (r.kind === 'saved') return onNavigate(`savedSearch:${r.id}`);
             if (r.kind === 'area') return onNavigate('area:' + r.id);
             if (r.kind === 'heading') {
                 const heading = sections.find(section => section.id === r.id);

@@ -106,6 +106,7 @@ internal class QuickFind(private val model: InboxViewModel, private val saved: S
             "project" -> menu.openProjects(id)
             "area" -> menu.openArea(id)
             "list" -> menu.openTile(if (id == "logbook") "history" else id)
+            "saved" -> menu.openTile(id)
         }
         val destination = screen()
         if (origin == destination && back.menuText("project") == project &&

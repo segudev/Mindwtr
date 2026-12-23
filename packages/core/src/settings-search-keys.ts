@@ -189,6 +189,13 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchIndexEntry[] =
 export const SETTINGS_SEARCH_MOBILE_EXCLUSIONS: Record<string, string> = {
     mcpTitle: 'Bundled local MCP server is available in the desktop app only.',
     featureTimeline: 'Timeline view exists on desktop only; the mobile GTD > Features screen has no row for it (#1145).',
+    features: 'The mobile GTD screen has no Features group.',
+    featurePomodoro: 'Pomodoro is desktop only.',
+    pomodoroCustomPreset: 'Pomodoro is desktop only.',
+    pomodoroLinkTask: 'Pomodoro is desktop only.',
+    pomodoroAutoStartBreaks: 'Pomodoro is desktop only.',
+    pomodoroAutoStartFocus: 'Pomodoro is desktop only.',
+    pomodoroCompletionAlert: 'Pomodoro is desktop only.',
     density: 'No adjustable list density setting on mobile.',
     textSize: 'Mobile follows the OS text-size setting automatically; no in-app override.',
     keybindings: 'No hardware-keyboard shortcuts configuration on mobile.',

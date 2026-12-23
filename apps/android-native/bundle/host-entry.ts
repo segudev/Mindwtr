@@ -1,13 +1,10 @@
 import {
     DEFAULT_GLOBAL_SEARCH_FILTERS,
-    buildNativePomodoroPanel,
-    readNativePomodoroPresentation,
     NativeReceiptSqliteAdapter,
     warmTaskRowEntries,
     PENDING_CAPTURES_DIRECTORY,
     PENDING_CAPTURE_LAST_APPLIED_STORAGE_KEY,
     NATIVE_HOST_CONTRACT_VERSION,
-    generateUUID,
     NATIVE_REMINDER_STATE_STORAGE_KEY,
     PERSISTENT_CAPTURE_STORAGE_KEY,
     REMINDER_ALARM_MAP_STORAGE_KEY,
@@ -27,7 +24,6 @@ import {
     inspectNativeBackupDocument,
     prepareNativeBackupDocument,
     sortRecoverySnapshotNames,
-    taskRevisionOf,
     formatI18nTemplate,
     createNativeHostContract,
     diagnosticsEntryFromLogPayload,
@@ -64,16 +60,6 @@ import { createNativeAppSearch, type AppSearchCall } from './host-app-search';
 import { readMarkdownReferences } from './host-markdown-references';
 import { enrichAndroidCaptureTitle, enrichAndroidEditorLinkTitles } from './host-link-title';
 import { createCalendarFeeds, createNativeCalendar } from './host-calendar';
-import { TASK_SQLITE_COLUMNS, taskToSqliteRow } from '../../../packages/core/src/task-sync-schema';
-import { normalizeTaskForLoad } from '../../../packages/core/src/task-status';
-import { hasRawReadRow, rawReadRow } from '../../../packages/core/src/sqlite-raw-snapshot';
-import { taskEditValuesEqual } from '../../../packages/core/src/json-value-equality';
-import { stripSensitiveSettings } from '../../../packages/core/src/store-helpers';
-import { nativePomodoroOwedTaskIds, drainNativePomodoroLegacyCredits, prepareNativePomodoroTransition, validatePreparedNativePomodoroTransition, MAX_NATIVE_POMODORO_PLAN_BYTES, type NativePomodoroRequest } from '../../../packages/core/src/native-pomodoro-session';
-import { NativePomodoroTransitionRefusal } from '../../../packages/core/src/native-request-receipts';
-import { applyPomodoroCredit } from '../../../packages/core/src/pomodoro-credit';
-import { buildNativePomodoroAlarmIntent, NATIVE_POMODORO_LATE_LIMIT_MS } from '../../../packages/core/src/native-pomodoro-alarm';
-import { planNativePomodoroAlarmEffects } from '../../../packages/core/src/native-pomodoro-alarm-effects';
 import { createNativeReminders } from './host-reminders';
 import { createNativeSync, type NativeSync, type NativeSyncBindings } from './host-sync';
 import { createWidgetPublisher, type WidgetInputs } from './host-widgets';
@@ -341,19 +327,11 @@ class ValidatedSqliteAdapter extends NativeReceiptSqliteAdapter {
 type Pending = { done: boolean; value?: unknown; error?: string; controller: AbortController };
 const pending = new Map<number, Pending>();
 let nextId = 1;
-let nativePomodoroSettlementPending = false;
-let nativePomodoroCompletionRevision: { taskId: string; beforeRevision: string; afterRevision: string;
-    adapter: ReturnType<typeof getStorageAdapter> } | null = null;
-
 const submit = (work: (signal: AbortSignal) => Promise<unknown>): string => {
     const id = nextId++;
     const slot: Pending = { done: false, controller: new AbortController() };
     pending.set(id, slot);
-    const tasks = useTaskStore.getState()._allTasks;
-    void work(slot.controller.signal).then(async value => {
-        if (tasks !== useTaskStore.getState()._allTasks || nativePomodoroSettlementPending) await reconcileNativePomodoroAfterTaskChange();
-        return value;
-    }).then(
+    void work(slot.controller.signal).then(
         (value) => { slot.value = value; },
         (error) => { slot.error = error instanceof Error ? error.message : String(error); },
     ).finally(() => { slot.done = true; });
@@ -921,137 +899,6 @@ const inspectBackup = (read: () => string, metadataJSON: string, format: string)
     return inspectNativeBackupDocument(read(), backupJson(metadataJSON) as Parameters<typeof inspectNativeBackupDocument>[1], backupTranslate, format);
 };
 
-let pomodoroWarmAdmission: { planJSON: string; assertCurrent: () => void } | null = null;
-const pomodoroJSON = (json: string, maximum = MAX_NATIVE_POMODORO_PLAN_BYTES): unknown => {
-    if (typeof json !== 'string' || json.length > maximum || new TextEncoder().encode(json).byteLength > maximum)
-        throw new Error('INVALID_INPUT: Invalid Pomodoro transport');
-    try { return JSON.parse(json) as unknown; } catch { throw new Error('INVALID_INPUT: Invalid Pomodoro transport'); }
-};
-const pomodoroAdapter = () => {
-
-    if (!bootAdapter || getStorageAdapter() !== bootAdapter
-        || !bootAdapter.concurrentWritesGuarded)
-        throw new Error('NOT_READY: Pomodoro requires current validated personal storage');
-    return bootAdapter;
-};
-const readSavedNativePomodoro = async () => {
-    const adapter = pomodoroAdapter();
-    const ready = () => {
-        requireSaved(); unwrap(contract.getDataSettings());
-        const status = getPersistenceStatus();
-        if (status.failed || status.queued || status.inFlight || status.immediate || status.retrying)
-            throw new Error('NOT_READY: Pomodoro presentation waits for saved data');
-    };
-    ready();
-    const before = useTaskStore.getState();
-    const requireBaseline = async () => {
-        if (!await adapter.readRowBaseline())
-            throw new Error('STALE_REVISION: Pomodoro saved data changed; reload before reading');
-    };
-    await requireBaseline();
-    const session = await adapter.readPomodoroSession();
-    await requireBaseline();
-    ready();
-    const current = useTaskStore.getState();
-    if (pomodoroAdapter() !== adapter || current.tasks !== before.tasks || current.settings !== before.settings)
-        throw new Error('STALE_REVISION: Pomodoro presentation changed; read again');
-    return { raw: session.raw, current };
-};
-const preparePomodoroRequest = async (requestJSON: string) => {
-    pomodoroWarmAdmission = null;
-    const adapter = pomodoroAdapter();
-    const stale = () => new Error('STALE_REVISION: Pomodoro preparation is no longer current');
-    const ready = () => {
-        if (pomodoroAdapter() !== adapter) throw stale();
-        requireSaved(); unwrap(contract.getDataSettings());
-        const status = getPersistenceStatus();
-        if (status.failed || status.queued || status.inFlight || status.immediate || status.retrying
-            || useTaskStore.getState().editLockCount > 0 || useTaskStore.getState().isLoading) throw stale();
-        return status;
-    };
-    ready();
-    const supplied = pomodoroJSON(requestJSON) as NativePomodoroRequest;
-    const adopted = supplied.action === 'adoptLegacy' ? await drainNativePomodoroLegacyCredits(supplied, async credit => {
-        await applyPomodoroCredit(credit);
-    }) : null;
-    ready();
-    const status = ready(), state = useTaskStore.getState();
-    const references = [state._allTasks, state._allProjects, state._allSections, state._allAreas, state._allPeople, state.settings];
-    const frozen = JSON.parse(JSON.stringify(references)) as unknown;
-    const assertCurrent = () => {
-        if (ready().generation !== status.generation) throw stale();
-        const current = useTaskStore.getState();
-        const values = [current._allTasks, current._allProjects, current._allSections, current._allAreas, current._allPeople, current.settings];
-        if (current.lastDataChangeAt !== state.lastDataChangeAt || !values.every((value, index) => value === references[index])
-            || !taskEditValuesEqual(values, frozen)) throw stale();
-    };
-    assertCurrent();
-    if (!await adapter.readRowBaseline()) throw stale();
-    assertCurrent();
-    const data = await adapter.getData({ rawTasks: true });
-    assertCurrent();
-    const canonical = [data.tasks, data.projects, data.sections ?? [], data.areas ?? [], data.people ?? [], stripSensitiveSettings(data.settings)];
-    if (!taskEditValuesEqual(references, canonical)
-        && !taskEditValuesEqual(references, [data.tasks.map((task) => normalizeTaskForLoad(task)), ...canonical.slice(1)])) throw stale();
-    const session = await adapter.readPomodoroSession();
-    assertCurrent();
-    let request: NativePomodoroRequest;
-    const parsed = adopted ?? supplied;
-    request = parsed.action === 'adoptLegacy' ? parsed : pomodoroJSON(requestJSON, 8192) as NativePomodoroRequest;
-    if (request.action === 'watch') throw new Error('INVALID_INPUT: Watch timer requires its source owner');
-    const legacy = request.action === 'adoptLegacy' && typeof request.legacy?.sessionRaw === 'string'
-        ? JSON.parse(request.legacy.sessionRaw) as { selectedTaskId?: unknown } | null : null;
-    const selected = request.action === 'adoptLegacy'
-        ? typeof legacy?.selectedTaskId === 'string' ? legacy.selectedTaskId : undefined
-        : session.state?.session.selectedTaskId;
-    const before = (id: string) => {
-        const matches = data.tasks.filter((task) => task.id === id);
-        if (matches.length > 1 || (matches.length === 1 && !hasRawReadRow(matches[0]))) throw stale();
-        const row = matches.length === 1 ? [...rawReadRow(matches[0], taskToSqliteRow(matches[0])).row] as (string | number | null)[] : null;
-        if (row && row.length !== TASK_SQLITE_COLUMNS.length) throw stale();
-        return { id, row };
-    };
-    const plan = prepareNativePomodoroTransition({ request, session, target: selected ? before(selected) : null,
-        owed: nativePomodoroOwedTaskIds(request, session).map(before),
-        deviceId: request.action === 'initialize' ? null : typeof data.settings.deviceId === 'string' ? data.settings.deviceId : null });
-    assertCurrent();
-    if (!plan) return { kind: 'noop' };
-    const planJSON = JSON.stringify(validatePreparedNativePomodoroTransition(plan));
-    pomodoroWarmAdmission = { planJSON, assertCurrent };
-    return { kind: 'prepared', planJSON };
-};
-const reconcileNativePomodoroAfterTaskChange = async () => {
-    if (!bootAdapter || getStorageAdapter() !== bootAdapter) return;
-    nativePomodoroSettlementPending = true;
-    try {
-        const session = await pomodoroAdapter().readPomodoroSession();
-        const selectedTaskId = session.state?.session.selectedTaskId;
-        if (!selectedTaskId) { nativePomodoroSettlementPending = false; return; }
-        const selected = useTaskStore.getState()._allTasks.find(task => task.id === selectedTaskId);
-        if (!selected || (!selected.deletedAt && selected.status !== 'done' && selected.status !== 'archived')) {
-            nativePomodoroSettlementPending = false; return;
-        }
-        const now = new Date(), options = useTaskStore.getState().settings.gtd?.pomodoro;
-        const request: NativePomodoroRequest = { action: 'reconcile', requestId: generateUUID(),
-            observedAtMs: now.getTime(), localDayKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
-            autoStart: { autoStartFocus: options?.autoStartFocus === true, autoStartBreaks: options?.autoStartBreaks === true } };
-        const prepared = await preparePomodoroRequest(JSON.stringify(request));
-        if (prepared.kind === 'prepared' && prepared.planJSON) {
-            const plan = validatePreparedNativePomodoroTransition(pomodoroJSON(prepared.planJSON));
-            const saved = await pomodoroAdapter().savePomodoroTransitionWithReceipt(plan);
-            const current = useTaskStore.getState()._tasksById.get(selectedTaskId);
-            if (selected && current && plan.taskPatch && saved.projectionReloaded) {
-                nativePomodoroSettlementPending = false;
-                nativePomodoroCompletionRevision = { taskId: selectedTaskId, beforeRevision: taskRevisionOf(selected),
-                    afterRevision: taskRevisionOf(current), adapter: getStorageAdapter() };
-                return nativePomodoroCompletionRevision;
-            }
-        }
-        nativePomodoroSettlementPending = false;
-    } catch {
-        try { logWarn('Native Pomodoro task completion settlement deferred', { scope: 'storage' }); } catch {}
-    }
-};
 const backupTranslate = (key: string, values?: Record<string, number | string>): string => {
     const template = unwrap(contract.getStrings({ keys: [key] })).strings[key];
     if (typeof template !== 'string') throw new Error('INVALID_INPUT: Backup translation is unavailable');
@@ -1106,16 +953,6 @@ globalThis.MindwtrHost = {
                 ...(folds ? { collapsedGroupIds: JSON.parse(folds) } : {}) }));
         });
     },
-    pomodoroTasks(json: string): string {
-        return submit(async () => {
-            requireSaved();
-            const input = editorJson(json) as Parameters<typeof contract.getPomodoroTaskWindow>[0];
-            const page = unwrap(contract.getPomodoroTaskWindow(input));
-            
-            return page;
-        });
-    },
-
     taskView(json: string): string {
         return submit(async () => {
             requireSaved();
@@ -1307,77 +1144,6 @@ globalThis.MindwtrHost = {
         });
     },
 
-    pomodoroPanelRead(json: string): string {
-        return submit(async () => {
-            const presentation = readNativePomodoroPresentation(pomodoroJSON(json, 8192));
-            const { raw, current } = await readSavedNativePomodoro();
-            const t = (key: string) => unwrap(contract.getStrings({ keys: [key] })).strings[key] ?? key;
-            const panel = buildNativePomodoroPanel({ ...presentation, raw, settings: current.settings,
-                liveTasks: current.tasks, nowMs: Date.now(), t });
-            if (new TextEncoder().encode(JSON.stringify(panel)).byteLength > 1_000_000)
-                throw new Error('INVALID_INPUT: Pomodoro presentation exceeds the bounded native read');
-            
-            return panel;
-        });
-    },
-
-    pomodoroAlarmPlan(granted: boolean, raw: string | null, scope: string, pendingJSON: string, deliveredJSON: string): string {
-
-        raw ??= null;
-        return submit(async () => {
-            if (typeof granted !== 'boolean') throw new Error('INVALID_INPUT: Invalid Pomodoro permission');
-            const settings = useTaskStore.getState().settings;
-
-            const session = !granted || settings.gtd?.pomodoro?.completionAlert === false
-                ? null : (await pomodoroAdapter().readPomodoroSession()).raw;
-            const nowMs = Date.now();
-            const intent = buildNativePomodoroAlarmIntent({ raw: session, settings, nowMs,
-                t: (key) => unwrap(contract.getStrings({ keys: [key] })).strings[key] ?? key });
-            const plan = planNativePomodoroAlarmEffects({ intent, granted, raw, scope, nowMs,
-                pending: pomodoroJSON(pendingJSON, 4 * 1024 * 1024), delivered: pomodoroJSON(deliveredJSON, 4 * 1024 * 1024),
-                android: { deliveryLedger: true, lateLimitMs: NATIVE_POMODORO_LATE_LIMIT_MS } });
-
-            if (!plan.schedule) return plan;
-            const details = plan.schedule.details as { data?: Record<string, string> };
-            return { ...plan, schedule: { ...plan.schedule, details: { ...details, channelName: REMINDER_NOTIFICATION_CHANNEL_NAME,
-                data: { ...details.data, endsAtMs: String(plan.schedule.fireAtMs) } } } };
-        });
-    },
-
-    pomodoroAlarmSaved(outcome: string): string {
-        return submit(async () => {
-            if (!['scheduled', 'retained', 'cancelled', 'uncertain', 'uninitialized', 'legacy-shown'].includes(outcome))
-                throw new Error('INVALID_INPUT: Invalid Pomodoro alarm outcome');
-            logInfo('Native Android Pomodoro alarm reconciliation saved', { scope: 'native-android', force: true,
-                context: { releaseCheck: 'v1.3.8/native-pomodoro-alarm', outcome } });
-            return {};
-        });
-    },
-
-    pomodoroTransitionPrepare(requestJSON: string): string {
-        return submit(() => preparePomodoroRequest(requestJSON));
-    },
-    
-    pomodoroTransitionCommit(planJSON: string, replayOnly: boolean): string {
-        return submit(async () => {
-
-            if (typeof replayOnly !== 'boolean') throw new Error('INVALID_INPUT: Invalid Pomodoro replay authority');
-            const plan = validatePreparedNativePomodoroTransition(pomodoroJSON(planJSON));
-            if (!replayOnly && pomodoroWarmAdmission?.planJSON === planJSON) {
-                pomodoroWarmAdmission.assertCurrent();
-                pomodoroWarmAdmission = null;
-            }
-            const adapter = pomodoroAdapter();
-            try { return await adapter.savePomodoroTransitionWithReceipt(plan, { replayOnly }); }
-            catch (error) {
-                if (error instanceof NativePomodoroTransitionRefusal)
-                    throw new Error(error.code === 'staleBaseline' ? 'STALE_REVISION: Pomodoro baseline changed before mutation'
-                        : 'NOT_READY: Pomodoro storage refused before mutation');
-                throw new Error('Pomodoro transition could not be proven');
-            }
-        });
-    },
-
     captureSnapshotFile(handle: string): string {
         return submit(async () => {
             const snapshot = unwrap(await contract.createQuickCaptureSnapshot());
@@ -1437,25 +1203,13 @@ globalThis.MindwtrHost = {
 
     complete(id: string, taskRevision = ''): string {
         return submit(async () => {
-            const result = taskResult('complete', await contract.completeTask({ id, taskRevision: taskRevision || undefined }));
-            const settlement = await reconcileNativePomodoroAfterTaskChange();
-            return result.undo && settlement?.taskId === result.id && settlement.beforeRevision === result.undo.taskRevision
-                ? { ...result, undo: { ...result.undo, taskRevision: settlement.afterRevision } } : result;
+            return taskResult('complete', await contract.completeTask({ id, taskRevision: taskRevision || undefined }));
         });
     },
 
     completeUndo(json: string): string {
         return submit(async () => {
-            if (nativePomodoroSettlementPending) {
-                await reconcileNativePomodoroAfterTaskChange();
-                if (nativePomodoroSettlementPending) throw new Error('NOT_READY: Pomodoro work settlement is pending');
-            }
-            const input = JSON.parse(json);
-            const proof = nativePomodoroCompletionRevision;
-            const current = proof ? useTaskStore.getState()._tasksById.get(proof.taskId) : undefined;
-            if (proof && proof.adapter === getStorageAdapter() && current && input?.id === proof.taskId && input.taskRevision === proof.beforeRevision
-                && taskRevisionOf(current) === proof.afterRevision) input.taskRevision = proof.afterRevision;
-            return taskResult('completeUndo', await contract.undoTaskCompletion(input));
+            return taskResult('completeUndo', await contract.undoTaskCompletion(JSON.parse(json)));
         });
     },
 

@@ -378,7 +378,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
         "status" -> PickerDialog(t("taskEdit.statusLabel"), { badge = null },
             clear = { updateCaptureCanvas { it.copy(status = null) } }, canClear = !locked && draft.canvas.status != null) {
             val current = draft.displayStatus()
-            for (status in listOf("inbox", "next", "waiting", "someday", "done", "reference")) {
+            for (status in listOf("inbox", "next", "waiting", "someday", "done")) {
                 PickerItem(t("status.$status"), selected = current == status) {
                     if (status != "next" && draft.options.optBoolean("focus")) editCapture(view.getJSONObject("focus").getJSONObject("edit"))
                     updateCaptureCanvas { it.copy(status = status) }

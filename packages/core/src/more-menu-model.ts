@@ -47,15 +47,9 @@ export function buildMoreMenuModel({ quickAccessView, savedSearches, t }: {
             item('anytime', t('things.anytime'), 'anytime'),
             item('someday', t('things.someday'), 'someday'),
             item('history', t('things.logbook'), 'logbook'),
+            item('trash', t('nav.trash'), 'trash'),
         ],
         views: [
-            item('focus', t('tab.next'), 'focus'),
-            item('contexts', t('nav.contexts'), 'contexts'),
-            item('waiting', t('nav.waiting'), 'waiting'),
-            item('review', t('nav.review'), 'review'),
-            item('reference', t('nav.reference'), 'reference'),
-            item('calendar', t('nav.calendar'), 'calendar'),
-            item('board', t('tab.board'), 'board'),
             item('projects', t('nav.projects'), 'projects', '/projects-screen'),
         ],
         savedSearchesTitle: t('search.savedSearches'),
@@ -63,7 +57,6 @@ export function buildMoreMenuModel({ quickAccessView, savedSearches, t }: {
             item(search.id, search.name, 'search', `/saved-search/${search.id}`)
         )),
         utilities: [
-            item('trash', t('nav.trash'), 'trash'),
             item('settings', t('nav.settings'), 'settings'),
         ],
     };

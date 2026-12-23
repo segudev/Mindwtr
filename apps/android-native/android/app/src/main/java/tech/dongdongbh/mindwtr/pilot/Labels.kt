@@ -25,7 +25,7 @@ val LABEL_KEYS = listOf(
     "nav.addTask", "quickAdd.inputLabel", "quickAdd.bulkImportTextFile", "quickAdd.bulkImportTextFileLabel", "common.more", "common.retry", "common.done", "common.edit", "common.back",
     "agenda.laterToday",
 
-    "settings.reminderSoundVibration", "settings.pomodoroAlertPermissionAction", 
+    "settings.reminderSoundVibration", "settings.openAndroidSettings",
     "settings.lastSyncError", 
     "common.cancel", "common.close", "common.save", "common.ok", "common.clear", "common.discard", "settings.dateOnlyReminderChooseTime",
 

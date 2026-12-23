@@ -131,7 +131,7 @@ internal fun rowCommands(actions: RowActions?, steps: List<CustomAccessibilityAc
 enum class RowStar { Hidden, Shown }
 
 
-private val MENU_STATUSES = listOf("inbox", "next", "waiting", "someday", "done", "reference")
+private val MENU_STATUSES = listOf("inbox", "next", "waiting", "someday", "done")
 
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)

@@ -66,8 +66,12 @@ import java.util.UUID
 
 private const val SEARCH_LIMIT = 50
 
+fun tagSearchFilters(token: String): JSONObject = JSONObject().put("includeCompleted", true).put("includeReference", true)
+    .put("hideFutureTasks", false).put("selectedStatuses", JSONArray()).put("selectedArea", "all")
+    .put("selectedTokens", JSONArray().put(token)).put("locationQuery", "").put("duePreset", "any").put("scope", "all")
 
-private val SEARCH_ROUTES = mapOf("/today" to Screen.Today, "/inbox" to Screen.Inbox, "/focus" to Screen.Focus, "/projects-screen" to Screen.Projects)
+
+private val SEARCH_ROUTES = mapOf("/today" to Screen.Today, "/inbox" to Screen.Inbox, "/focus" to Screen.Today, "/projects-screen" to Screen.Projects)
 
 
 data class SearchState(

@@ -92,7 +92,7 @@ class EditorMenuModel(private val shell: InboxViewModel) {
             EditorMenuAction.CopyId -> shell.copyTaskReference(context, editor.id, link = false)
             EditorMenuAction.Share -> share(context, editor)
 
-            EditorMenuAction.Duplicate -> shell.taskCard.close { shell.menu.board.duplicate(editor.id) }
+            EditorMenuAction.Duplicate -> shell.taskCard.close { shell.menu.duplicate(editor.id) }
 
             EditorMenuAction.Promote ->
                 if (JSONArray(editor.checklistNow).length() > 0) openPromote(editor) else promote(editor.text("title"))

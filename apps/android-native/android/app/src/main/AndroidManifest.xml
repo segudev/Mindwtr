@@ -100,10 +100,6 @@
         </receiver>
 
         <receiver
-            android:name=".PomodoroAlarmReceiver"
-            android:exported="false" />
-
-        <receiver
             android:name=".ReminderAlarmReceiver"
             android:exported="false" />
         <receiver

@@ -206,8 +206,8 @@ class MainActivity : ComponentActivity() {
                                             ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Today.name, slides = tabSlides,
                                                 ready = { screenReady() }, Modifier.fillMaxSize().clipToBounds()) {
                                                 key(if (quick) menu.quickView else screen.name) { Column(Modifier.fillMaxSize().background(c.bg)) {
-                                                    // Inbox and Focus fold search into their own title rows, so they need no bar above them.
-                                                    if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
+                                                    // Inbox folds search into their own title rows, so they need no bar above them.
+                                                    if (!projectOpen && screen != Screen.Inbox) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
 
                                                     error?.let { message ->
                                                         FailureBanner(message) {
@@ -221,7 +221,6 @@ class MainActivity : ComponentActivity() {
                                                             when (screen) {
                                                                 Screen.Today -> TodayList(model, Modifier.fillMaxSize())
                                                                 Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
-                                                                Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
                                                                 Screen.Projects -> if (quick) QuickList(model, Modifier.fillMaxSize()) else ProjectsTab(model, Modifier.fillMaxSize())
                                                             }
                                                         } }
@@ -238,7 +237,6 @@ class MainActivity : ComponentActivity() {
                                                 if (areaSheet) AreaSheet(model)
 
                                                 if (quick || screen == Screen.Inbox || screen == Screen.Today) MenuDialogs(model)
-                                                if (screen == Screen.Focus) FocusDialogs(model)
                                                 if (quick && menu.list == "calendar") CalendarSheets(model)
                                                 StatusMenu(model)
                                             }
@@ -259,8 +257,6 @@ class MainActivity : ComponentActivity() {
                 FailureBannerHost(banners)
 
                 LinkCopyAlert()
-
-                if (writable && screen == Screen.Focus && modal == null && open == null && flow == null && searching == null && listed == null) PomodoroPicker(model)
 
                 if (writable) AttachmentOverlays(model)
 
@@ -342,8 +338,8 @@ private fun TopBar(model: InboxViewModel, title: String) {
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         SidebarButton(model)
-        // Inbox, Focus and Today carry their own large heading, so the bar stays a quiet utility strip there.
-        val titled = model.screen != Screen.Inbox && model.screen != Screen.Focus && model.screen != Screen.Today
+        // Inbox and Today carry their own large heading, so the bar stays a quiet utility strip there.
+        val titled = model.screen != Screen.Inbox && model.screen != Screen.Today
         Box(Modifier.weight(1f)) {
             if (titled) Text(title, style = pageTitleStyle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() })
@@ -459,7 +455,7 @@ private fun captureInset(navigation: Dp): Dp = navigation + CAPTURE_MARGIN + CAP
 
 internal fun rnTabToastBottom(navigation: Dp): Dp = captureInset(navigation) + 12.dp
 
-private fun quickIcon(quick: String) = when (quick) { "review" -> Lucide.ClipboardCheck; "contexts" -> Lucide.Circle; "calendar" -> Lucide.Calendar; else -> Lucide.Folder }
+private fun quickIcon(quick: String) = when (quick) { "review" -> Lucide.ClipboardCheck; "calendar" -> Lucide.Calendar; else -> Lucide.Folder }
 
 /** The one capture button, floating at the bottom trailing corner of a tab. */
 @Composable

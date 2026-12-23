@@ -16,7 +16,7 @@ Mindwtr is a free GTD to-do app ("Get everything out of your head"). This app is
 
 ## Positioning
 
-Things for iPhone's calm hierarchy, density and gestures, combined with full GTD: tags, Waiting, Someday, Reference, the Weekly Review, Mind Sweep and Inbox processing, all working offline with no account. Things has no review ritual; upstream Mindwtr has the GTD depth but not the phone polish.
+Things for iPhone's calm hierarchy, density and gestures, combined with full GTD: tags, Waiting, Someday, the Weekly Review, Mind Sweep and Inbox processing, all working offline with no account. Things has no review ritual; upstream Mindwtr has the GTD depth but not the phone polish.
 
 ## Operating Context
 
@@ -31,9 +31,9 @@ Things for iPhone's calm hierarchy, density and gestures, combined with full GTD
 - `Theme.kt` is the only file with colors; icons live in `Icons.kt`; the task row is `TaskRowView.kt`.
 - Release builds keep the production identity (`tech.dongdongbh.mindwtr`) so they install over 1.3.x with data kept. The dev variant (`.nativeclient.dev`) has its own database and sits next to the store app.
 - Durability is non-negotiable: pending captures and commands are written to disk before the call and replayed after process death. Data loss, sync, startup and upgrade problems are fixed before any design work.
-- GTD views stay reachable even when demoted from the primary navigation: tags, Review, Waiting, Someday, Reference, Calendar, Board, History, Trash, saved searches, Mind Sweep, Inbox processing.
+- The sidebar is Things-minimal: Inbox; Today, Upcoming, Anytime, Someday; Archive, Trash; then projects. Today replaces Focus. Waiting, Review and Calendar stay in the app but are off the sidebar; Waiting and saved searches open from Quick Find. Reference, Board and the Contexts screen are removed; a tag opens a tag search.
 - One Tags picker. Contexts were converted to tags; nothing new depends on contexts.
-- Things parity is the current goal: home as root screen, Today, This Evening, Upcoming, Anytime, Someday, Logbook and Quick Find, without reinterpreting task dates. Rules and order of work are in `plans/139-things-parity.md`.
+- Things parity is the current goal: home as root screen, Today, This Evening, Upcoming, Anytime, Someday, Archive (Things' Logbook) and Quick Find, without reinterpreting task dates. Rules and order of work are in `plans/139-things-parity.md`.
 
 ## Brand Commitments
 

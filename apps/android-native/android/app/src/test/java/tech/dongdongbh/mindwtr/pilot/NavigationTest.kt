@@ -12,7 +12,6 @@ class NavigationTest {
     fun `every top level screen saves a route it can be restored from`() {
         assertEquals("/today", route(Screen.Today))
         assertEquals("/inbox", route(Screen.Inbox))
-        assertEquals("/focus", route(Screen.Focus))
         assertEquals("/projects", route(Screen.Projects))
     }
 
@@ -36,6 +35,6 @@ class NavigationTest {
 
     @Test
     fun `a return saved by an older version for a removed screen still opens its tab`() {
-        assertEquals(ProjectReturn(Screen.Focus, null), projectReturnOf("Focus|Today"))
+        assertEquals(ProjectReturn(Screen.Today, null), projectReturnOf("Focus|Today"))
     }
 }

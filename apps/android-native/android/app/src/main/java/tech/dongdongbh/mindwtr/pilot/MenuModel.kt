@@ -23,7 +23,7 @@ private const val WINDOW = 100
 
 
 val MENU_KINDS = setOf("listDrop", "headingCreate", "activateProject", "somedayMove", "somedayProjectMove", "taskDestinationMove", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo", "somedayUndo", "somedayTask", "somedaySection", "taskListSort", "archiveAction",
-    "contextsAction", "trashAction", "reviewAction", "reviewTask", "calendarAction", "calendarCreate", "boardAction", "boardCreate",
+    "trashAction", "reviewAction", "reviewTask", "calendarAction", "calendarCreate", "boardCreate",
     "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder", "bulkCreate", "mindSweepAdd", "taskCompletedAt", "areaOrder", "areaColor", "areaRename", "itemIcon", "projectNextAction", "savedSearchDelete", "savedSearchSort") + SETTINGS_KINDS
 
 
@@ -53,14 +53,14 @@ private val LANDLESS = setOf("mindSweepAdd", "bulkCreate", "calendarSetting")
 internal val THINGS_AGENDA = setOf("today", "upcoming")
 internal val THINGS_LISTS = THINGS_AGENDA + setOf("anytime", "area")
 internal val PLUS_LISTS = setOf("upcoming", "anytime", "area", "someday")
-val BULK_LISTS = THINGS_LISTS + setOf("inbox", "waiting", "someday", "reference", "done")
+val BULK_LISTS = THINGS_LISTS + setOf("inbox", "waiting", "someday", "done")
 
 
 enum class MenuScreen(val title: String) {
     Upcoming("things.calendar"), Anytime("things.anytime"), Area("things.area"),
-    Waiting("waiting.title"), Someday("someday.title"), Reference("nav.reference"), History("nav.history"),
-    Contexts("taskEdit.tagsLabel"), Trash("trash.title"), Review("nav.review"), Projects("projects.title"), Weekly("nav.review"), Daily("nav.review"),
-    Calendar("nav.calendar"), Board("nav.board"), Settings("settings.title"),
+    Waiting("waiting.title"), Someday("someday.title"), History("nav.history"),
+    Trash("trash.title"), Review("nav.review"), Projects("projects.title"), Weekly("nav.review"), Daily("nav.review"),
+    Calendar("nav.calendar"), Settings("settings.title"),
 
     MindSweep("mindSweep.title"), SavedSearch("search.title"), WidgetList("search.noResults"),
 }
@@ -80,14 +80,14 @@ internal fun projectReturnText(back: ProjectReturn?): String? =
 
 internal fun projectReturnOf(text: String?): ProjectReturn? {
     val parts = text?.split('|', limit = 3)?.takeIf { it.size >= 2 } ?: return null
-    return ProjectReturn(Screen.entries.firstOrNull { it.name == parts[0] } ?: return null, MenuScreen.entries.firstOrNull { it.name == parts[1] },
+    return ProjectReturn(Screen.entries.firstOrNull { it.name == parts[0].replace("Focus", "Today") } ?: return null, MenuScreen.entries.firstOrNull { it.name == parts[1] },
         parts.getOrNull(2)?.let(SearchState::restore))
 }
 
 
 private val AREA_FILTERED = setOf(MenuScreen.Upcoming, MenuScreen.Anytime,
-    MenuScreen.Waiting, MenuScreen.Someday, MenuScreen.Reference, MenuScreen.History, MenuScreen.Contexts,
-    MenuScreen.Trash, MenuScreen.Review, MenuScreen.Projects, MenuScreen.Calendar, MenuScreen.Board, MenuScreen.SavedSearch)
+    MenuScreen.Waiting, MenuScreen.Someday, MenuScreen.History,
+    MenuScreen.Trash, MenuScreen.Review, MenuScreen.Projects, MenuScreen.Calendar, MenuScreen.SavedSearch)
 fun showsAreaFilter(screen: MenuScreen) = screen in AREA_FILTERED
 
 
@@ -95,35 +95,17 @@ private val BULK = setOf("moveTasks", "editTaskTokens", "trashTasks", "restoreIt
     "organizeTasks", "markTaskReviewed")
 
 
-private val ROW_KINDS = mapOf("contexts" to "contextsAction", "review" to "reviewAction", "weekly" to "reviewAction", "daily" to "reviewAction")
-
-private fun JSONObject.contextsBulkScope(): JSONObject = JSONObject(toString()).apply {
-    remove("selectedIds")
-    remove("filterSheetOpen")
-}
-
+private val ROW_KINDS = mapOf("review" to "reviewAction", "weekly" to "reviewAction", "daily" to "reviewAction")
 
 private val ROUTES = mapOf(
     "/upcoming" to (MenuScreen.Upcoming to null), "/anytime" to (MenuScreen.Anytime to null),
     "/waiting" to (MenuScreen.Waiting to null), "/someday" to (MenuScreen.Someday to null),
-    "/reference" to (MenuScreen.Reference to null), "/done" to (MenuScreen.History to "done"), "/archived" to (MenuScreen.History to "archived"))
+    "/done" to (MenuScreen.History to "done"), "/archived" to (MenuScreen.History to "archived"))
 fun isMenuRoute(route: String?) = route in ROUTES
 
 internal fun widgetFocusFilterId(view: JSONObject): String? = view.optString("focusFilterId").takeUnless { view.isNull("focusFilterId") || it.isEmpty() }
 
 internal fun widgetContextsFilterId(view: JSONObject): String? = view.optString("contextsFilterId").takeUnless { view.isNull("contextsFilterId") || it.isEmpty() }
-
-internal fun contextsSortOverride(view: JSONObject?, value: String): String? = value.takeIf { view?.isNull("savedFilterId") == false }
-
-internal fun contextsWithSavedFilter(own: JSONObject, id: String?): JSONObject = JSONObject(own.toString())
-    .put("savedFilterId", id ?: JSONObject.NULL).put("tokens", JSONArray()).put("matchMode", "all").put("filters", JSONObject())
-    .apply { remove("preservedCriteria"); remove("sortOverride") }
-
-internal fun contextsAfterSave(own: JSONObject, savedFilterId: String): JSONObject = JSONObject(own.toString())
-    .put("savedFilterId", savedFilterId).put("tokens", JSONArray()).apply { remove("preservedCriteria"); remove("sortOverride") }
-
-internal fun leavesSavedContexts(from: MenuScreen?, to: MenuScreen?, own: JSONObject) =
-    from == MenuScreen.Contexts && to != MenuScreen.Contexts && !own.isNull("savedFilterId")
 
 
 class MenuItem(val json: JSONObject, val row: TaskRow?) {
@@ -198,7 +180,7 @@ private class MenuStore(private val dir: File) {
 private fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
 
 
-private val OWN_READS = setOf("calendar", "board", "settings", "mindSweep")
+private val OWN_READS = setOf("calendar", "settings", "mindSweep")
 
 
 internal fun areaParams(prefs: SharedPreferences, id: String): JSONObject =
@@ -217,9 +199,9 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     var quickAccess by mutableStateOf(saved.get<String>("quickAccess")); private set
 
-    val quickView: String get() = quickAccess?.takeIf { it == "review" || it == "contexts" || it == "calendar" } ?: "projects"
+    val quickView: String get() = quickAccess?.takeIf { it == "review" || it == "calendar" } ?: "projects"
 
-    val quickLabel: String get() = when (quickView) { "review" -> "tab.review"; "contexts" -> "nav.contexts"; "calendar" -> "nav.calendar"; else -> "nav.projects" }
+    val quickLabel: String get() = when (quickView) { "review" -> "tab.review"; "calendar" -> "nav.calendar"; else -> "nav.projects" }
     var screen by mutableStateOf(MenuScreen.entries.firstOrNull { it.name == saved.get<String>("menuScreen") }); private set
 
     var historyTab by mutableStateOf(saved.get<String>("historyTab") ?: "done"); private set
@@ -238,7 +220,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     var moveChoices by mutableStateOf<JSONObject?>(null); private set
 
     val calendar by lazy { CalendarModel(this, saved) }
-    val board by lazy { BoardModel(this, saved) }
 
     val focusControls = FocusModel(this, saved)
 
@@ -272,15 +253,12 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         MenuScreen.Area -> "area"
         MenuScreen.Waiting -> "waiting"
         MenuScreen.Someday -> "someday"
-        MenuScreen.Reference -> "reference"
         MenuScreen.History -> if (historyTab == "archived") "archive" else "done"
-        MenuScreen.Contexts -> "contexts"
         MenuScreen.Trash -> "trash"
         MenuScreen.Review -> "review"
         MenuScreen.Weekly -> "weekly"
         MenuScreen.Daily -> "daily"
         MenuScreen.Calendar -> "calendar"
-        MenuScreen.Board -> "board"
         MenuScreen.Settings -> "settings"
         MenuScreen.MindSweep -> "mindSweep"
         MenuScreen.SavedSearch -> "savedSearch"
@@ -323,21 +301,20 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     internal fun closeDialog(kind: String) { if (dialog?.optString("kind") == kind) keepDialog(null) }
 
 
+    fun duplicate(taskId: String) = create(FailedAction("boardCreate", UUID.randomUUID().toString(),
+        JSONObject().put("action", JSONObject().put("type", "duplicateTask").put("taskId", taskId)).toString()))
+
     fun openTile(id: String) {
         when (id) {
             "inbox" -> openTab(Screen.Inbox)
-            "today" -> openTab(Screen.Today)
-            "focus" -> { focusControls.openMainFocus(); openTab(Screen.Focus) }
+            "today", "focus" -> { focusControls.openMainFocus(); openTab(Screen.Today) }
             "upcoming", "anytime" -> openRoute("/$id")
             "waiting" -> open(MenuScreen.Waiting)
             "someday" -> open(MenuScreen.Someday)
-            "reference" -> open(MenuScreen.Reference)
             "history" -> open(MenuScreen.History, "done")
             "review" -> open(MenuScreen.Review)
-            "contexts" -> open(MenuScreen.Contexts)
             "trash" -> open(MenuScreen.Trash)
             "calendar" -> open(MenuScreen.Calendar)
-            "board" -> open(MenuScreen.Board)
             "settings" -> open(MenuScreen.Settings)
             "projects" -> openProjects(null)
             else -> if (isSavedSearch(id)) openSavedSearch(id)
@@ -346,7 +323,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     private fun openTab(tab: Screen) { toTabs(); shell.show(tab, slides = true) }
 
-    fun opens(id: String) = id in setOf("inbox", "today", "focus", "upcoming", "anytime", "waiting", "someday", "reference", "history", "projects", "review", "contexts", "trash", "calendar", "board", "settings") || isSavedSearch(id)
+    fun opens(id: String) = id in setOf("inbox", "today", "focus", "upcoming", "anytime", "waiting", "someday", "history", "projects", "review", "trash", "calendar", "settings") || isSavedSearch(id)
 
 
     private fun isSavedSearch(id: String) = more?.collection("savedSearches")?.any { it.getString("id") == id && it.getString("route").startsWith("/saved-search/") } == true
@@ -418,9 +395,9 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    fun openContexts(token: String) {
-        editOwn("contexts") { put("tokens", JSONArray(listOf(token))) }
-        if (quickView == "contexts") { leave(null); shell.show(Screen.Projects); reload() } else open(MenuScreen.Contexts)
+    fun openTag(token: String) {
+        toTabs()
+        shell.openSearch(SearchState(filters = tagSearchFilters(token)))
     }
 
 
@@ -444,7 +421,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         if (target == MenuScreen.Review) editOwn("review") { remove("expandedAreaIds"); remove("expandedProjectIds"); remove("selected") }
 
         if (target == MenuScreen.Calendar) calendar.reset()
-        if (target == MenuScreen.Board) board.reset()
 
         if (target == MenuScreen.Settings) settings.reset()
 
@@ -500,7 +476,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun leave(back: MenuScreen?) {
         closeSheet()
         shell.closeRowChecklists()
-        if (leavesSavedContexts(screen, back, own("contexts"))) keepContextsSavedFilter(null)
         if (screen == MenuScreen.Projects) shell.closeProject()
 
         screen = back
@@ -534,9 +509,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             "waiting" -> JSONObject().put("person", own.optString("person"))
 
             "someday" -> kept(listOf("sortBy", "groupBy", "showDetails", "filters")).put("projectsInSections", true)
-            "reference" -> kept(listOf("includeArchivedProjects", "filters")).apply {
-                referenceGroupBy(own.optString("groupBy").ifEmpty { null }, prefs.getString(REFERENCE_GROUP_BY_KEY, null))?.let { put("groupBy", it) }
-            }.put("collapsedGroupIds", GroupCollapse.all(prefs, "reference", 200))
             "done" -> ListViewState.read(prefs, DONE_VIEW_KEY).into(kept(listOf("filters"))).put("collapsedGroupIds", GroupCollapse.all(prefs, "done", 200))
 
             "inbox" -> kept(listOf("groupBy", "filters", "inboxAreaId")).put("collapsedGroupIds", GroupCollapse.axis(prefs, "inbox", own.optString("groupBy", "none"), 200))
@@ -546,12 +518,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
                 .put("collapsedGroupIds", GroupCollapse.all(prefs, "archived", 1000)).apply {
                     if (dialog?.optString("kind") == "filters") put("filterSheetOpen", true)
                     own.optJSONArray("except")?.let { put("selectAll", JSONObject().put("except", it)) } ?: put("selectedIds", own.optJSONArray("selected") ?: JSONArray())
-                }
-            "contexts" -> kept(listOf("tokens", "matchMode", "searchQuery", "filters", "preservedCriteria", "savedFilterId"))
-                .put("sortOverride", own.opt("sortOverride") ?: JSONObject.NULL)
-                .put("selectedIds", own.optJSONArray("selected") ?: JSONArray()).also {
-                    if (dialog?.optString("kind") == "filters") it.put("filterSheetOpen", true)
-                    listDialogInputs(list, dialog, it)
                 }
             "trash" -> JSONObject().put("selected", JSONObject().put("taskIds", own.optJSONArray("selectedTasks") ?: JSONArray())
                 .put("projectIds", own.optJSONArray("selectedProjects") ?: JSONArray()))
@@ -575,12 +541,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun accepted(list: String, params: JSONObject, view: JSONObject): JSONObject = JSONObject(params.toString()).apply {
         remove("organize"); remove("picker"); remove("filterPicker"); remove("filterEdit")
         view.optJSONObject("filters")?.optJSONObject("state")?.let { put("filters", it) }
-        if (list == "contexts") {
-            put("savedFilterId", view.opt("savedFilterId") ?: JSONObject.NULL)
-            if (view.has("preservedCriteria")) put("preservedCriteria", view.getJSONObject("preservedCriteria")) else remove("preservedCriteria")
-        }
         if (list == "waiting") put("person", view.getString("person"))
-        if (list == "reference") put("includeArchivedProjects", view.getBoolean("includeArchivedProjects"))
         view.optJSONObject("selection")?.let { put("tokens", it.getJSONArray("tokens")).put("matchMode", it.getString("matchMode")) }
         if (list == "review") put("expandedAreaIds", view.getJSONArray("expandedAreaIds")).put("expandedProjectIds", view.getJSONArray("expandedProjectIds"))
         if (list == "weekly" || list == "daily") put("checkpoint", view.getString("checkpoint"))
@@ -606,10 +567,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             if (failure.message?.startsWith("STALE_REVISION") != true) throw failure
         }
         bulk?.let { input ->
-            val scope = if (list == "contexts") sent.contextsBulkScope() else sent
-            if (list != "contexts" || first.getJSONArray("selectedIds").length() > 0) {
-                page = page.withBulk(runtime.menuRead("bulk", JSONObject(input.toString()).put("params", scope).toString()))
-            }
+            page = page.withBulk(runtime.menuRead("bulk", JSONObject(input.toString()).put("params", sent).toString()))
         }
         return page
     }
@@ -629,9 +587,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun collectionWindow(runtime: CoreHost, list: String, page: MenuPage, name: String, offset: Int, query: String? = null): JSONObject = when (list) {
         "weekly" -> runtime.menuRead("weeklyList", JSONObject(page.params.toString()).put("list", name.substringBefore(':'))
             .apply { if (':' in name) put("key", name.substringAfter(':')) }.put("offset", offset).put("limit", WINDOW).put("revision", page.revision).toString())
-        "contexts" -> runtime.menuRead("contexts", JSONObject(page.params.toString()).put("offset", 0).put("limit", 1)
-            .put("revision", page.revision).put("filterPicker", JSONObject().put("name", name).put("query", query ?: "")
-                .put("offset", offset).put("limit", WINDOW).put("revision", page.revision)).toString()).getJSONObject("filterPicker")
         "inbox", "archive" -> runtime.menuRead(if (list == "inbox") "inboxTokens" else "archiveTokens", JSONObject().put("params", page.params)
             .put("offset", offset).put("limit", WINDOW).put("revision", page.revision).apply { query?.let { put("query", it) } }.toString())
         else -> runtime.menuRead("collection", JSONObject().put("view", list).put("collection", name).put("params", page.params)
@@ -645,34 +600,22 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun show(list: String, next: MenuPage) {
         if (list != this.list) return
         shell.readSucceeded()
-        if (list == "widgetList") widgetContextsFilterId(next.view)?.let { return openWidgetContextsFilter(it) }
-        if (list == "widgetList") widgetFocusFilterId(next.view)?.let { return openWidgetFocusFilter(it) }
-        if (list == "widgetList") next.view.menuText("contextToken")?.let { token ->
-            keepOwn("contexts", JSONObject().put("tokens", JSONArray().put(token)))
-            open(MenuScreen.Contexts)
-            return
-        }
+        if (list == "widgetList" && (widgetContextsFilterId(next.view) != null || widgetFocusFilterId(next.view) != null)) return openTab(Screen.Today)
+        if (list == "widgetList") next.view.menuText("contextToken")?.let { return openTag(it) }
 
         loaded = if (list in BULK_LISTS && own(list).optJSONObject("bulk") == null) next.withBulk(null) else next
         editOwn(list) {
             when (list) {
                 "waiting" -> put("person", next.params.getString("person"))
                 "someday", "done", "inbox" -> put("filters", next.params.getJSONObject("filters"))
-                "reference" -> put("filters", next.params.getJSONObject("filters")).put("includeArchivedProjects", next.params.getBoolean("includeArchivedProjects"))
                 "archive" -> {
                     put("filters", next.params.getJSONObject("filters")).put("selected", next.view.getJSONArray("selectedIds"))
                     next.view.optJSONObject("selectAll")?.let { put("except", it.getJSONArray("except")) }
-                }
-                "contexts" -> {
-                    put("selected", next.view.getJSONArray("selectedIds")).put("filters", next.params.getJSONObject("filters"))
-                        .put("savedFilterId", next.params.opt("savedFilterId") ?: JSONObject.NULL)
-                    if (next.params.has("preservedCriteria")) put("preservedCriteria", next.params.getJSONObject("preservedCriteria")) else remove("preservedCriteria")
                 }
                 "trash" -> next.view.getJSONObject("selected").let { put("selectedTasks", it.getJSONArray("taskIds")).put("selectedProjects", it.getJSONArray("projectIds")) }
                 "review" -> put("expandedAreaIds", next.params.getJSONArray("expandedAreaIds")).put("expandedProjectIds", next.params.getJSONArray("expandedProjectIds"))
                     .put("selected", next.view.optJSONObject("bulk")?.getJSONArray("selectedIds") ?: JSONArray())
             }
-            if (list == "contexts") put("tokens", next.params.getJSONArray("tokens")).put("matchMode", next.params.getString("matchMode"))
 
             val kept = optJSONObject("bulk")
             next.bulk?.takeIf { kept != null }?.let { bulk ->
@@ -686,7 +629,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         }
 
         if (list == "review" && next.bulk == null) closeSelectionDialogs(list)
-        if (list == "contexts" && next.view.getJSONArray("selectedIds").length() == 0) closeSelectionDialogs(list)
 
         if (list == "weekly" || list == "daily") prefs.edit().putString(next.view.getString("storageKey"), next.view.getString("checkpoint")).apply()
     }
@@ -696,7 +638,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         val list = list ?: return@whenIdle
 
         if (list == "calendar") return@whenIdle calendar.reload()
-        if (list == "board") return@whenIdle board.reload()
         if (list == "settings") return@whenIdle settings.reload()
         if (list == "mindSweep") return@whenIdle sweep.reload()
         val params = params(list)
@@ -727,7 +668,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
         val list = list ?: return done()
         if (list == "calendar") return calendar.refresh().also { done() }
-        if (list == "board") return board.refresh().also { done() }
         if (list == "settings") return settings.refresh().also { done() }
         if (list == "mindSweep") return sweep.refresh().also { done() }
         val params = params(list)
@@ -817,30 +757,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    fun selectContextsSavedFilter(id: String?) {
-        keepContextsSavedFilter(id)
-        reload()
-    }
-
-    private fun keepContextsSavedFilter(id: String?) = keepOwn("contexts", contextsWithSavedFilter(own("contexts"), id))
-
-    private fun openWidgetFocusFilter(id: String) {
-        toTabs()
-        shell.show(Screen.Focus)
-        focusControls.openWidgetSavedList(id)
-        shell.anyTime({ it.logLine("Native Android widget Focus filter selected releaseCheck=v1.3.9/widget-focus-filter",
-            JSONObject().put("releaseCheck", "v1.3.9/widget-focus-filter").put("outcome", "selected")) }, {})
-    }
-
-    private fun openWidgetContextsFilter(id: String) {
-        keepContextsSavedFilter(id)
-        editOwn("contexts") { remove("searchQuery"); remove("selected") }
-        open(MenuScreen.Contexts)
-        shell.anyTime({ it.logLine("Native Android widget Contexts filter selected releaseCheck=v1.3.9/widget-contexts-filter",
-            JSONObject().put("releaseCheck", "v1.3.9/widget-contexts-filter").put("outcome", "selected")) }, {})
-    }
-
-
     fun person(person: String) { editOwn("waiting") { put("person", person) }; reload() }
 
 
@@ -880,16 +796,11 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    override fun archivedProjects(on: Boolean) { editOwn("reference") { put("includeArchivedProjects", on) }; reload() }
 
 
     fun group(value: String) {
         val list = list ?: return
         when (list) {
-            "reference" -> {
-                prefs.edit().putString(REFERENCE_GROUP_BY_KEY, value).apply()
-                editOwn(list) { put("groupBy", value) }
-            }
             "done" -> ListViewState.read(prefs, DONE_VIEW_KEY).copy(groupBy = value).save(prefs, DONE_VIEW_KEY)
             "archive" -> ListViewState.read(prefs, ARCHIVED_VIEW_KEY).copy(groupBy = value).save(prefs, ARCHIVED_VIEW_KEY)
             else -> editOwn(list) { put("groupBy", value) }
@@ -907,8 +818,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     fun sort(value: String) {
         when (val list = list ?: return) {
-            "contexts" -> contextsSortOverride(page?.view, value)?.let { editOwn(list) { put("sortOverride", it) }; reload() } ?: send(FailedAction("taskListSort", value))
-            "reference", "inbox" -> send(FailedAction("taskListSort", value))
+            "inbox" -> send(FailedAction("taskListSort", value))
             "done" -> { ListViewState.read(prefs, DONE_VIEW_KEY).copy(sortBy = value).save(prefs, DONE_VIEW_KEY); reload() }
             "archive" -> { ListViewState.read(prefs, ARCHIVED_VIEW_KEY).copy(sortBy = value).save(prefs, ARCHIVED_VIEW_KEY); reload() }
             else -> { editOwn(list) { put("sortBy", value) }; reload() }
@@ -1064,7 +974,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             open.has("page") -> dialogPage(null)
             open.has("picker") -> keepDialog(JSONObject(open.toString()).apply { remove("picker"); remove("query") })
             open.optString("kind") == "newSection" && open.has("taskIds") -> openMove(open.getJSONArray("taskIds").strings(), open.optJSONObject("taskRevisions") ?: JSONObject())
-            open.optString("kind") == "contextsSave" -> { openDialog("filters"); reload() }
             else -> keepDialog(null)
         }
     }
@@ -1157,21 +1066,11 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    fun openContextsSave() {
-        val view = page?.takeIf { it.list == "contexts" }?.view ?: return
-        val controls = view.optJSONObject("saveControls") ?: return
-        if (!idle || !view.optBoolean("canSave")) return
-        keepDialog(JSONObject().put("kind", "contextsSave").put("text", own("contexts").optJSONArray("tokens").ids().joinToString(" + "))
-            .put("requestId", UUID.randomUUID().toString()).put("controls", controls))
-    }
-
     fun createAction(): FailedAction? {
         val open = dialog ?: return null
         val text = open.optString("text").trim()
         if (text.isEmpty()) return null
         return when (open.optString("kind")) {
-            "contextsSave" -> FailedAction("focusSave", open.getString("requestId"),
-                JSONObject().put("controls", open.getJSONObject("controls")).put("name", text).put("view", "contexts").toString())
             "newSection" -> FailedAction("somedaySection", open.getString("requestId"), text)
             "addTask" -> FailedAction("somedayTask", open.getString("captureId"), text,
                 patch = mapOf("sectionId" to if (open.isNull("sectionId")) null else open.getString("sectionId")))
@@ -1233,11 +1132,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     private fun bulkInput(list: String): JSONObject? {
-        if (list == "contexts") {
-            val open = dialog?.takeIf { it.optString("kind") == "organize" } ?: return null
-            val selected = own(list).optJSONArray("selected")?.takeIf { it.length() > 0 } ?: return null
-            return JSONObject().put("list", list).put("taskIds", selected).also { organizeDialogInputs(open, it) }
-        }
         val bulk = (if (list == "project") projectBulk?.takeIf { projectShown } else own(list).optJSONObject("bulk")?.takeIf { list in BULK_LISTS }) ?: return null
         val open = dialog
         return JSONObject().put("list", list).put("anchorId", bulk.opt("anchorId") ?: JSONObject.NULL).put("rangeSelectMode", bulk.optBoolean("range")).apply {
@@ -1367,7 +1261,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             for (kind in listOf("organize", "bulkTag", "bulkMore", "tokens", "confirm")) closeDialog(kind)
             return
         }
-        editOwn(list) { remove(if (list == "contexts") "selected" else "bulk") }
+        editOwn(list) { remove("bulk") }
         loaded?.takeIf { it.list == list }?.let { loaded = it.withBulk(null) }
     }
 
@@ -1395,7 +1289,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         }
         return JSONObject().put("list", list).put("action", target).apply {
             if (list == "project") put("params", projectBulk!!.getJSONObject("params"))
-            if (list == "contexts") put("params", (page ?: return null).params.contextsBulkScope())
         }
     }
 
@@ -1465,7 +1358,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         create(FailedAction("bulkCreate", UUID.randomUUID().toString(), JSONObject().put("list", list).put("kind", kind).put("name", name)
             .put("draft", open.optJSONObject("draft") ?: JSONObject()).apply {
                 if (list == "project") put("params", projectBulk!!.getJSONObject("params"))
-                if (list == "contexts") put("params", (page ?: return).params.contextsBulkScope())
             }.toString()))
     }
 
@@ -1531,7 +1423,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         "somedaySection" -> JSONObject().put("title", action.title).put("requestId", action.id)
         "taskListSort" -> JSONObject().put("sortBy", action.id)
 
-        "calendarAction", "calendarCreate", "boardAction", "boardCreate" -> JSONObject(action.title).put("requestId", action.id)
+        "calendarAction", "calendarCreate", "boardCreate" -> JSONObject(action.title).put("requestId", action.id)
 
         "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder" -> JSONObject(action.title).put("requestId", action.id)
 
@@ -1571,12 +1463,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
             if (refused && action.kind == "calendarCreate") shell.ui { calendar.refused(action) }
 
-            if (refused && action.kind == "focusSave") shell.ui {
-                if (JSONObject(action.title).optString("view") == "contexts") {
-                    dialog?.takeIf { it.optString("kind") == "contextsSave" && it.optString("requestId") == action.id }
-                        ?.let { keepDialog(JSONObject(it.toString()).put("requestId", UUID.randomUUID().toString())) }
-                } else focusControls.refused(action)
-            }
+            if (refused && action.kind == "focusSave") shell.ui { focusControls.refused(action) }
 
 
             if (refused && action.kind in SETTINGS_KINDS) { shell.ui { settings.refused(action, failure) }; if (action.kind == "gtdSetting") return@perform
@@ -1718,17 +1605,11 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
                     }
                 }
             }
-            "contextsAction", "trashAction", "reviewAction", "reviewTask" -> listDone(action, reply)
+            "trashAction", "reviewAction", "reviewTask" -> listDone(action, reply)
             "calendarAction", "calendarCreate" -> calendar.done(action, reply)
-            "boardAction", "boardCreate" -> board.done(action, reply)
+            "boardCreate" -> reply.optJSONObject("open")?.let { open -> whenIdle { shell.openEditor(open.getString("taskId"), "task") } }
             "bulkAction" -> bulkDone(action, reply)
-            "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder" -> {
-                if (action.kind == "focusSave" && JSONObject(action.title).optString("view") == "contexts") {
-                    keepOwn("contexts", contextsAfterSave(own("contexts"), reply.getJSONObject("controls").getString("savedFilterId")))
-                    if (dialog?.optString("kind") == "contextsSave") { openDialog("filters"); reload() }
-                    Log.i(CoreHost.TAG, "Native Context filter saved releaseCheck=v1.3.8/context-filter-save outcome=confirmed")
-                } else focusControls.done(action, reply)
-            }
+            "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder" -> focusControls.done(action, reply)
             in SETTINGS_KINDS -> settings.done(action, reply)
 
             "bulkCreate" -> dialog?.takeIf { it.optString("kind") == "organize" }?.let { open ->

@@ -558,7 +558,7 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
         when (target.getString("kind")) {
             "project" -> { closeEditor(); menu.openProjects(target.getString("id")) }
             "task" -> { closeEditor(); openEditor(target.getString("id"), "view") }
-            else -> { closeEditor(); menu.openContexts(target.getString("value")) }
+            else -> { closeEditor(); menu.openTag(target.getString("value")) }
         }
     }
     val follow = { target: JSONObject ->

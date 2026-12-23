@@ -43,20 +43,6 @@ internal object CoreNotifications {
     }
 
 
-    private const val POMODORO_SLOT_ID = 2
-
-
-    fun postPomodoro(context: Context, identifier: String, details: JSONObject) {
-        val builder = builder(context, POMODORO_SLOT_ID, details, details.optString("channelName")) ?: return
-        details.optJSONObject("data")?.optString("endsAtMs")?.toLongOrNull()?.let { builder.setWhen(it).setShowWhen(true) }
-        context.getSystemService(NotificationManager::class.java).notify(identifier, POMODORO_SLOT_ID, builder.build())
-    }
-
-
-    fun cancelPomodoro(context: Context, identifier: String) =
-        context.getSystemService(NotificationManager::class.java).cancel(identifier, POMODORO_SLOT_ID)
-
-
     fun postReminder(context: Context, alarm: JSONObject) {
         val id = alarm.getInt("id")
         val details = alarm.getJSONObject("details")

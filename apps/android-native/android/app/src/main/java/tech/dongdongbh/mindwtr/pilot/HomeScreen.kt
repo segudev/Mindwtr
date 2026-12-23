@@ -48,9 +48,9 @@ import org.json.JSONObject
 
 internal val HOME_ICONS = mapOf(
     "inbox" to Lucide.Inbox, "today" to Lucide.Sun, "upcoming" to Lucide.CalendarDays, "anytime" to Lucide.Layers,
-    "someday" to Lucide.CirclePause, "logbook" to Lucide.CheckCircle2, "focus" to Lucide.Target, "contexts" to Lucide.AtSign,
-    "waiting" to Lucide.Clock, "review" to Lucide.ClipboardCheck, "reference" to Lucide.Book, "calendar" to Lucide.Calendar,
-    "board" to Lucide.LayoutList, "projects" to Lucide.Folder, "search" to Lucide.Search, "trash" to Lucide.Trash2,
+    "someday" to Lucide.CirclePause, "logbook" to Lucide.CheckCircle2, "focus" to Lucide.Target,
+    "waiting" to Lucide.Clock, "review" to Lucide.ClipboardCheck, "calendar" to Lucide.Calendar,
+    "projects" to Lucide.Folder, "search" to Lucide.Search, "trash" to Lucide.Trash2,
     "settings" to Lucide.Settings2,
 )
 
@@ -101,9 +101,13 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
         DragList(model, home?.let { DragSource(it.view, it.revision, "projects", manual = true, cross = true) }, entries, Modifier.fillMaxSize().imePadding(),
             PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + windowNavigationBottom()), scroll, before = {
             if (home == null || content == null) return@DragList
-            items(content.lists, key = { "list:" + it.getString("id") }) { HomeDestination(model, it, content.counts.optJSONObject(it.getString("id"))) }
+            for (list in content.lists) {
+                val id = list.getString("id")
+                if (id == "today" || id == "history") gap(id)
+                item(key = "list:$id") { HomeDestination(model, list, content.counts.optJSONObject(id)) }
+            }
             if (content.pinned.isNotEmpty()) {
-                item(key = "pinned") { HomeHeading(t("nav.pinnedProjects")) }
+                gap("pinned")
                 items(content.pinned, key = { "pinned:" + it.id }) { HomeProject(model, it) }
             }
             if (content.projects.isNotEmpty()) gap("projects")
@@ -125,14 +129,6 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
             }
             gap("views")
             items(content.views, key = { "view:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
-            val searches = home.collection("savedSearches")
-            if (searches.isNotEmpty()) {
-                item(key = "searches") { Box(rowMotion()) { HomeHeading(home.view.getString("savedSearchesTitle")) } }
-                items(searches, key = { "search:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
-                if (searches.size < home.collectionTotal("savedSearches")) item(key = "more-searches") {
-                    Box(rowMotion().padding(8.dp)) { MoreChip(idle) { loadCollection("savedSearches") } }
-                }
-            }
             gap("utilities")
             items(content.utilities, key = { "utility:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
         }) { entry ->

@@ -168,7 +168,6 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
 
 
     fun gtdScreen(view: JSONObject): JSONObject? = when (screen) {
-        "gtd-pomodoro" -> view.optJSONObject("pomodoro")
         "gtd-capture" -> view.optJSONObject("capture")
         "gtd-review" -> view.optJSONObject("review")
         "gtd-inbox" -> view.optJSONObject("inbox")
@@ -462,19 +461,6 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
             "calendarSetting" -> calendar.done(reply)
             "somedayRename" -> editLocal { remove("renaming") }
             "generalSetting" -> if (input.getJSONObject("edit").getString("type") == "quickAccessView") menu.readMore()
-            "gtdSetting" -> {
-                val edit = input.getJSONObject("edit")
-                val type = edit.getString("type")
-
-
-                if (type.startsWith("pomodoro")) shell.pomodoro.refresh(planAlarms = true)
-                val notice = page?.view?.optJSONObject("pomodoro")?.optString("autoStartNotice").orEmpty()
-                if ((type == "pomodoroAutoStartBreaks" || type == "pomodoroAutoStartFocus") && edit.optBoolean("value") && reply.optBoolean("changed")
-                    && !local.optBoolean("noticeShown") && notice.isNotEmpty()) {
-                    editLocal { put("noticeShown", true) }
-                    shell.showToast(null, notice, "info")
-                }
-            }
         }
     }
 

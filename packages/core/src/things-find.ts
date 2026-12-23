@@ -9,7 +9,7 @@ import { isTaskFinished } from './task-status';
 import type { AppSettings, Area, Project, Section, Task } from './types';
 
 export type ThingsFindEntry = {
-    kind: 'list' | 'area' | 'project' | 'heading' | 'tag' | 'task' | 'search';
+    kind: 'list' | 'saved' | 'area' | 'project' | 'heading' | 'tag' | 'task' | 'search';
     id: string;
     title: string;
     subtitle: string;
@@ -46,8 +46,11 @@ function taskSubtitle(task: Task, context: ThingsListContext): string {
 export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEntry[] {
     const query = input.query.trim();
     const limit = Math.max(1, Math.min(100, Math.trunc(input.limit ?? 100))) || 100;
-    const defaults = Object.entries(lists).map(([id, title]) =>
-        ({ kind: 'list' as const, id, title, subtitle: en['taskEdit.tab.list'] }));
+    const defaults: ThingsFindEntry[] = [
+        ...Object.entries(lists).filter(([id]) => id !== 'reference').map(([id, title]) => ({ kind: 'list' as const, id, title, subtitle: en['taskEdit.tab.list'] })),
+        ...(input.settings?.savedSearches ?? []).map((search) =>
+            ({ kind: 'saved' as const, id: search.id, title: search.name, subtitle: en['search.savedSearches'] })),
+    ];
     if (!query) return defaults.slice(0, limit);
 
     const needle = searchable(query);

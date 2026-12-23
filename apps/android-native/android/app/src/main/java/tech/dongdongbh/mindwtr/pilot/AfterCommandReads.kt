@@ -8,14 +8,13 @@ internal object AfterCommandReads {
     fun taskTarget(kind: String, screen: Screen, needsFullRead: Boolean, projectsTab: Boolean): Screen? =
         screen.takeIf { kind in taskOnly && !needsFullRead && (screen != Screen.Projects || projectsTab) }
 
-    enum class Read { Search, Menu, Focus, Projects, AllLists }
+    enum class Read { Search, Menu, Projects, AllLists }
 
 
     fun order(screen: Screen, menuOnShow: Boolean, searchOpen: Boolean): List<Set<Read>> = when {
         searchOpen -> listOf(setOf(Read.Search), setOf(Read.AllLists, Read.Menu))
-        menuOnShow || screen in setOf(Screen.Today, Screen.Inbox) -> listOf(setOf(Read.Menu), setOf(Read.AllLists))
-        screen == Screen.Projects -> listOf(setOf(Read.Projects), setOf(Read.Focus, Read.Menu))
-        else -> listOf(setOf(Read.Focus), setOf(Read.Projects, Read.Menu))
+        menuOnShow || screen != Screen.Projects -> listOf(setOf(Read.Menu), setOf(Read.AllLists))
+        else -> listOf(setOf(Read.Projects), setOf(Read.Menu))
     }
 
 

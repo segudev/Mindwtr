@@ -23,15 +23,11 @@ private const val MAIN_CONTROLS = "focusMainControls"
 
 private const val TODAY_WIDGET_FILTER = "todayWidgetFilter"
 
-internal const val WIDGET_SAVED_LIST_RELEASE_CHECK = "v1.3.10/widget-shortcut-filter"
 
 
-internal fun widgetSavedListEdit(id: String): JSONObject =
-    JSONObject().put("type", "applySavedFilter").put("id", id).put(TODAY_WIDGET_FILTER, "hold")
 
 internal fun mainControlsReturnEdit(): JSONObject = JSONObject().put(TODAY_WIDGET_FILTER, "release")
 
-internal fun widgetSavedListShown(screen: Screen, menuScreen: MenuScreen?): Boolean = screen == Screen.Focus && menuScreen == null
 
 
 internal class WidgetSavedList(private val read: () -> String?, private val write: (String?) -> Unit, private val retireFocusReplies: () -> Unit) {
@@ -88,21 +84,6 @@ class FocusModel(private val menu: MenuModel, private val saved: SavedStateHandl
 
 
     private val focusCommandsAccepted get() = shell.host != null && shell.failedAction == null
-
-    fun openWidgetSavedList(id: String) = menu.whenIdle {
-        val accepted = focusCommandsAccepted
-        if (accepted) {
-            widgetSavedList.begin(state)
-            replaceControls(JSONObject())
-            shell.editFocusControls(widgetSavedListEdit(id))
-            if (widgetSavedListWatch?.isActive != true) widgetSavedListWatch = shell.viewModelScope.launch {
-                snapshotFlow { widgetSavedListShown(shell.screen, menu.screen) }.first { !it }
-                menu.whenIdle { widgetSavedList.end()?.let(::returnToMainControls) }
-            }
-        }
-        shell.anyTime({ it.logLine("Native Android saved list kept Today widget filter releaseCheck=$WIDGET_SAVED_LIST_RELEASE_CHECK",
-            JSONObject().put("releaseCheck", WIDGET_SAVED_LIST_RELEASE_CHECK).put("outcome", if (accepted) "preserved" else "refused")) }, {})
-    }
 
     fun openMainFocus() {
         if (widgetSavedList.open) menu.whenIdle { widgetSavedList.end()?.let(::returnToMainControls) }

@@ -93,7 +93,7 @@ internal fun NotificationsSettings(model: InboxViewModel, view: JSONObject) = wi
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             val label = t("settings.reminderSoundVibration")
-            SettingRow(label, t("settings.pomodoroAlertPermissionAction"), true,
+            SettingRow(label, t("settings.openAndroidSettings"), true,
                 Modifier.clickable(role = Role.Button) {
                     runCatching { CoreNotifications.openReminderChannelSettings(context) }.onFailure {
                         android.widget.Toast.makeText(context, t("settings.feedback.actionFailed"), android.widget.Toast.LENGTH_LONG).show()

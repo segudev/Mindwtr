@@ -25,11 +25,11 @@ private const val NOTE_TEXT = "com.google.android.gms.actions.extra.TEXT"
 
 
 
-private val TILE_ROUTES = setOf("review", "calendar", "contexts", "board", "trash", "history", "settings")
+private val TILE_ROUTES = setOf("review", "calendar", "trash", "history", "settings")
 
 
 private val SETTINGS_SCREENS = setOf("general", "notifications", "calendar", "advanced", "gtd", "gtd-archive", "gtd-capture", "gtd-inbox",
-    "gtd-pomodoro", "gtd-review", "gtd-task-editor", "manage", "sync", "data", "about")
+    "gtd-review", "gtd-task-editor", "manage", "sync", "data", "about")
 
 
 internal fun settingsScreenOf(url: String?): String? {
@@ -284,7 +284,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
                 openFromSearch(Screen.Projects, id)
             }
 
-            route == "/contexts" && reply.menuText("contextToken") != null -> menu.openContexts(reply.menuText("contextToken")!!)
+            route == "/contexts" && reply.menuText("contextToken") != null -> menu.openTag(reply.menuText("contextToken")!!)
             route == "/daily-review" -> menu.openReview("daily")
             route == "/weekly-review" -> menu.openReview("weekly")
             route == "/global-search" -> reply.getJSONObject("search").let { search ->
@@ -292,8 +292,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
             }
             route == "/focus" -> {
                 menu.toTabs()
-                menu.focusControls.openMainFocus()
-                show(Screen.Focus)
+                show(Screen.Today)
                 reply.menuText("taskId")?.let { id -> highlight(id); menu.whenIdle { openEditor(id, "view") } }
             }
 

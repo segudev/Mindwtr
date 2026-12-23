@@ -4,7 +4,6 @@ import { normalizeClockTimeInput } from './date';
 import { FOCUS_TASK_LIMIT_OPTIONS, normalizeFocusTaskLimit } from './focus-utils';
 import { resolveI18nText, tFallback } from './i18n';
 import { formatListItemCount } from './list-count';
-import { sanitizePomodoroDurations, type PomodoroDurations } from './pomodoro';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import {
     DEFAULT_TASK_EDITOR_ORDER,
@@ -22,7 +21,7 @@ import type { AppSettings, Area, DefaultProjectFlowMode, FeatureSettings, TaskEd
 
 type Translate = (key: string) => string;
 
-export type GtdSettingsScreenId = 'gtd' | 'gtd-archive' | 'gtd-capture' | 'gtd-inbox' | 'gtd-pomodoro' | 'gtd-review' | 'gtd-task-editor';
+export type GtdSettingsScreenId = 'gtd' | 'gtd-archive' | 'gtd-capture' | 'gtd-inbox' | 'gtd-review' | 'gtd-task-editor';
 
 export type TaskEditorPresetId = 'simple' | 'standard' | 'full' | 'custom';
 
@@ -156,7 +155,6 @@ export type GtdOpenableSection = Exclude<TaskEditorSectionId, 'basic'>;
 export type GtdSettingsEdit =
     | {
         type:
-            | 'pomodoro' | 'pomodoroLinkTask' | 'pomodoroAutoStartBreaks' | 'pomodoroAutoStartFocus' | 'pomodoroCompletionAlert'
             | 'saveAudioAttachments' | 'quickAddAutoClean' | 'naturalLanguageDates' | 'markdownEditorAssist'
             | 'dailyReviewFocusStep' | 'weeklyReviewContextStep'
             | 'inboxTwoMinute' | 'inboxProjectFirst' | 'inboxContextStep' | 'inboxSchedule'
@@ -169,7 +167,6 @@ export type GtdSettingsEdit =
     | { type: 'defaultProjectFlowMode'; value: DefaultProjectFlowMode }
     | { type: 'autoArchiveDays'; value: number }
 
-    | { type: 'pomodoroDurations'; focusMinutes: string; breakMinutes: string }
     | { type: 'captureMethod'; value: 'text' | 'audio' }
 
     | { type: 'defaultArea'; value: string }
@@ -183,12 +180,6 @@ export type GtdSettingsEdit =
     | { type: 'taskEditorSectionOpen'; section: GtdOpenableSection; value: boolean }
     | { type: 'taskEditorReset' };
 
-const POMODORO_KEYS = {
-    pomodoroLinkTask: 'linkTask',
-    pomodoroAutoStartBreaks: 'autoStartBreaks',
-    pomodoroAutoStartFocus: 'autoStartFocus',
-    pomodoroCompletionAlert: 'completionAlert',
-} as const;
 const INBOX_KEYS = {
     inboxTwoMinute: 'twoMinuteEnabled',
     inboxProjectFirst: 'projectFirst',
@@ -215,16 +206,6 @@ function resolveTaskEditorLayout(settings: AppSettings) {
     return { featureHiddenFields, defaultHidden, order, hidden };
 }
 
-export function resolveGtdPomodoroDurations(settings: AppSettings, focusText: string, breakText: string): PomodoroDurations {
-    const current = sanitizePomodoroDurations(settings.gtd?.pomodoro?.customDurations);
-    const focusValue = Number.parseInt(focusText, 10);
-    const breakValue = Number.parseInt(breakText, 10);
-    return sanitizePomodoroDurations({
-        focusMinutes: Number.isFinite(focusValue) ? focusValue : current.focusMinutes,
-        breakMinutes: Number.isFinite(breakValue) ? breakValue : current.breakMinutes,
-    });
-}
-
 const unknownSectionOpen = (sectionOpen: unknown): TaskEditorPresetConfig['sectionOpen'] =>
     sectionOpen && typeof sectionOpen === 'object' && !Array.isArray(sectionOpen)
         ? Object.fromEntries(Object.entries(sectionOpen).filter(([section]) => !isTaskEditorSectionId(section)))
@@ -238,8 +219,6 @@ export function buildGtdSettingsUpdate(settings: AppSettings, edit: GtdSettingsE
         gtd: { ...gtd, taskEditor: { ...(gtd.taskEditor ?? {}), ...next } },
     });
     switch (edit.type) {
-        case 'pomodoro':
-            return { features: { ...(settings.features ?? {}), pomodoro: edit.value } };
         case 'quickAddAutoClean':
             return { quickAddAutoClean: edit.value };
         case 'markdownEditorAssist':
@@ -250,15 +229,6 @@ export function buildGtdSettingsUpdate(settings: AppSettings, edit: GtdSettingsE
             return withGtd({ naturalLanguageDates: edit.value });
         case 'focusIncludeStartDates':
             return withGtd({ focusIncludeStartDates: edit.value });
-        case 'pomodoroLinkTask':
-        case 'pomodoroAutoStartBreaks':
-        case 'pomodoroAutoStartFocus':
-        case 'pomodoroCompletionAlert':
-            return withGtd({ pomodoro: { ...(gtd.pomodoro ?? {}), [POMODORO_KEYS[edit.type]]: edit.value } });
-        case 'pomodoroDurations':
-            return withGtd({
-                pomodoro: { ...(gtd.pomodoro ?? {}), customDurations: resolveGtdPomodoroDurations(settings, edit.focusMinutes, edit.breakMinutes) },
-            });
         case 'inboxTwoMinute':
         case 'inboxProjectFirst':
         case 'inboxContextStep':
@@ -328,11 +298,6 @@ const sameStored = (left: unknown, right: unknown) => JSON.stringify(left ?? nul
 
 export function isGtdSettingStored(settings: AppSettings, edit: GtdSettingsEdit): boolean {
     if (edit.type === 'defaultScheduleTime') return edit.value === (normalizeClockTimeInput(settings.gtd?.defaultScheduleTime) || '');
-    if (edit.type === 'pomodoroDurations') {
-        const next = resolveGtdPomodoroDurations(settings, edit.focusMinutes, edit.breakMinutes);
-        const shown = sanitizePomodoroDurations(settings.gtd?.pomodoro?.customDurations);
-        return next.focusMinutes === shown.focusMinutes && next.breakMinutes === shown.breakMinutes;
-    }
     const update = buildGtdSettingsUpdate(settings, edit);
     return !update || Object.entries(update).every(([key, value]) => sameStored(settings[key as keyof AppSettings], value));
 }
@@ -384,10 +349,6 @@ export type GtdSettingsModel = {
         title: string;
         description: string;
 
-        features: Labelled;
-        pomodoro: GtdSettingsToggle;
-        pomodoroSettings: GtdSettingsLink | null;
-
         defaultScheduleTime: Labelled & { value: string; placeholder: string; invalidMessage: string };
         focusTaskLimit: Labelled & { options: GtdSettingsOption<number>[] };
         focusIncludeStartDates: GtdSettingsToggle;
@@ -398,26 +359,6 @@ export type GtdSettingsModel = {
         capture: GtdSettingsLink;
         review: GtdSettingsLink;
         inbox: GtdSettingsLink;
-    };
-    pomodoro: {
-        title: string;
-        description: string;
-
-        enable: { label: string; edit: GtdSettingsEdit } | null;
-
-        minutes: { focus: string; break: string };
-
-        controls: {
-            customPreset: Labelled & { focusLabel: string; breakLabel: string };
-            linkTask: GtdSettingsToggle;
-
-            autoStartBreaks: GtdSettingsToggle;
-            autoStartFocus: GtdSettingsToggle;
-            completionAlert: GtdSettingsToggle;
-
-            alarmNotice: { label: string; description: string; actionLabel: string } | null;
-        } | null;
-        autoStartNotice: string;
     };
     capture: {
         title: string;
@@ -489,18 +430,10 @@ export function buildGtdSettingsModel(input: {
     const gtd = settings.gtd;
     const tr = (key: string) => resolveI18nText(t, key);
 
-    const keyOr = (key: string, other: string) => {
-        const raw = t(key);
-        return raw === key ? tr(other) : raw;
-    };
     const toggle = (label: string, description: string | null, value: boolean, edit: GtdSettingsEdit): GtdSettingsToggle => ({ label, description, value, edit });
     const option = <T,>(value: T, label: string, selected: boolean, edit: GtdSettingsEdit): GtdSettingsOption<T> => ({ value, label, selected, edit });
     const flip = (type: Extract<GtdSettingsEdit, { value: boolean }>['type'], value: boolean) => ({ type, value: !value }) as GtdSettingsEdit;
 
-    const { pomodoro: pomodoroEnabled } = resolveFeatureFlags(settings);
-    const featurePomodoroLabel = keyOr('settings.featurePomodoro', 'settings.featurePomodoro');
-    const featurePomodoroDesc = keyOr('settings.featurePomodoroDesc', 'settings.featurePomodoroDesc');
-    const pomodoroSettingsLabel = tFallback(t, 'settings.pomodoroSettings', tr('settings.gtdMobile.pomodoroSettings'));
     const captureTitle = tFallback(t, 'settings.captureSettings', tr('settings.gtdMobile.captureDefaults'));
     const reviewTitle = tFallback(t, 'settings.reviewSettings', tr('settings.gtdMobile.reviewSteps'));
     const reviewDescription = tr('settings.gtdMobile.chooseWhichOptionalStepsAppearInDailyAndWeeklyReview');
@@ -511,11 +444,6 @@ export function buildGtdSettingsModel(input: {
     const hub: GtdSettingsModel['hub'] = {
         title: t('settings.gtd'),
         description: t('settings.gtdDesc'),
-        features: { label: t('settings.features'), description: t('settings.featuresDesc') },
-        pomodoro: toggle(featurePomodoroLabel, featurePomodoroDesc, pomodoroEnabled, flip('pomodoro', pomodoroEnabled)),
-        pomodoroSettings: pomodoroEnabled
-            ? { title: pomodoroSettingsLabel, description: tr('settings.gtdMobile.customPresetTaskLinkingAndAutoStartBehavior'), screen: 'gtd-pomodoro' }
-            : null,
         defaultScheduleTime: {
             label: tFallback(t, 'settings.defaultScheduleTime', tr('settings.gtdMobile.defaultScheduleTime')),
             description: tFallback(t, 'settings.defaultScheduleTimeDesc', tr('settings.gtdMobile.optionalPreFillsManualStartDueAndReviewTimeFields')),
@@ -547,57 +475,6 @@ export function buildGtdSettingsModel(input: {
         capture: { title: captureTitle, description: t('settings.captureDefaultDesc'), screen: 'gtd-capture' },
         review: { title: reviewTitle, description: reviewDescription, screen: 'gtd-review' },
         inbox: { title: inboxTitle, description: t('settings.inboxProcessingDesc'), screen: 'gtd-inbox' },
-    };
-
-    const durations = sanitizePomodoroDurations(gtd?.pomodoro?.customDurations);
-    const linkTask = gtd?.pomodoro?.linkTask === true;
-    const autoStartBreaks = gtd?.pomodoro?.autoStartBreaks === true;
-    const autoStartFocus = gtd?.pomodoro?.autoStartFocus === true;
-
-    const completionAlert = gtd?.pomodoro?.completionAlert !== false;
-    const pomodoro: GtdSettingsModel['pomodoro'] = {
-        title: pomodoroSettingsLabel,
-        description: featurePomodoroDesc,
-        enable: pomodoroEnabled ? null : { label: featurePomodoroLabel, edit: { type: 'pomodoro', value: true } },
-        minutes: { focus: String(durations.focusMinutes), break: String(durations.breakMinutes) },
-        controls: pomodoroEnabled ? {
-            customPreset: {
-                label: keyOr('settings.pomodoroCustomPreset', 'settings.pomodoroCustomPreset'),
-                description: keyOr('settings.pomodoroCustomPresetDesc', 'settings.pomodoroCustomPresetDesc'),
-                focusLabel: keyOr('settings.pomodoroFocusMinutes', 'settings.pomodoroFocusMinutes'),
-                breakLabel: keyOr('settings.pomodoroBreakMinutes', 'settings.pomodoroBreakMinutes'),
-            },
-            linkTask: toggle(
-                tFallback(t, 'settings.pomodoroLinkTask', tr('settings.pomodoroLinkTask')),
-                tFallback(t, 'settings.pomodoroLinkTaskDesc', tr('settings.pomodoroLinkTaskDesc')),
-                linkTask,
-                flip('pomodoroLinkTask', linkTask),
-            ),
-            autoStartBreaks: toggle(
-                keyOr('settings.pomodoroAutoStartBreaks', 'settings.gtdMobile.autoStartBreaks'),
-                keyOr('settings.pomodoroAutoStartBreaksDesc', 'settings.gtdMobile.startTheBreakTimerAutomaticallyWhenAFocusSessionEnds'),
-                autoStartBreaks,
-                flip('pomodoroAutoStartBreaks', autoStartBreaks),
-            ),
-            autoStartFocus: toggle(
-                keyOr('settings.pomodoroAutoStartFocus', 'settings.gtdMobile.autoStartFocus'),
-                keyOr('settings.pomodoroAutoStartFocusDesc', 'settings.gtdMobile.startTheNextFocusSessionAutomaticallyWhenABreakEnds'),
-                autoStartFocus,
-                flip('pomodoroAutoStartFocus', autoStartFocus),
-            ),
-            completionAlert: toggle(
-                tFallback(t, 'settings.pomodoroCompletionAlert', 'Alert when timer ends'),
-                tFallback(t, 'settings.pomodoroCompletionAlertDesc', 'Notify me when a focus session or break ends.'),
-                completionAlert,
-                flip('pomodoroCompletionAlert', completionAlert),
-            ),
-            alarmNotice: completionAlert ? {
-                label: t('settings.pomodoroAlertPermissionTitle'),
-                description: t('settings.pomodoroAlertPermissionDesc'),
-                actionLabel: t('settings.pomodoroAlertPermissionAction'),
-            } : null,
-        } : null,
-        autoStartNotice: tr('settings.gtdMobile.pomodoroWillNowAdvancePhasesAutomatically'),
     };
 
     const captureMethod = gtd?.defaultCaptureMethod ?? 'text';
@@ -692,7 +569,7 @@ export function buildGtdSettingsModel(input: {
         )),
     };
 
-    return { hub, pomodoro, capture, review, inbox, archive, taskEditor: buildTaskEditor(settings, input.taskOpenMode, t, tr, toggle, option) };
+    return { hub, capture, review, inbox, archive, taskEditor: buildTaskEditor(settings, input.taskOpenMode, t, tr, toggle, option) };
 }
 
 function buildTaskEditor(

@@ -285,7 +285,6 @@ function readGeneralEdit(value: unknown, calendarSystemShown: boolean): GeneralS
 }
 
 const GTD_BOOLEAN_EDITS = new Set<string>([
-    'pomodoro', 'pomodoroLinkTask', 'pomodoroAutoStartBreaks', 'pomodoroAutoStartFocus', 'pomodoroCompletionAlert',
     'saveAudioAttachments', 'quickAddAutoClean', 'naturalLanguageDates', 'markdownEditorAssist', 'focusIncludeStartDates',
     'dailyReviewFocusStep', 'weeklyReviewContextStep',
     'inboxTwoMinute', 'inboxProjectFirst', 'inboxContextStep', 'inboxSchedule',
@@ -307,7 +306,6 @@ function readGtdEdit(value: unknown, liveAreaIds: Set<string>): GtdSettingsEdit 
             case 'focusTaskLimit': return only('value') && FOCUS_TASK_LIMIT_OPTIONS.includes(v as never);
             case 'defaultProjectFlowMode': return only('value') && (v === 'parallel' || v === 'sequential');
             case 'autoArchiveDays': return only('value') && GTD_AUTO_ARCHIVE_DAY_OPTIONS.includes(v as number);
-            case 'pomodoroDurations': return only('focusMinutes', 'breakMinutes') && isText(value.focusMinutes, 20) && isText(value.breakMinutes, 20);
             case 'captureMethod': return only('value') && (v === 'text' || v === 'audio');
             case 'defaultArea': return only('value') && (v === '' || v === GTD_DEFAULT_AREA_ACTIVE_OPTION || liveAreaIds.has(v as string));
             case 'taskOpenMode': return only('value') && GTD_TASK_OPEN_MODES.includes(v as never);

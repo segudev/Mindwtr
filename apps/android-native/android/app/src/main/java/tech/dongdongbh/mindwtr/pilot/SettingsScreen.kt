@@ -830,7 +830,6 @@ private fun SomedaySectionsManager(model: InboxViewModel, page: SettingsPage) = 
 private fun GtdSettings(model: InboxViewModel, view: JSONObject) = with(model.menu.settings) {
     when (screen) {
         "gtd" -> GtdHub(model, view.getJSONObject("hub"))
-        "gtd-pomodoro" -> GtdPomodoro(model, view.getJSONObject("pomodoro"))
         "gtd-capture" -> GtdCapture(model, view.getJSONObject("capture"))
         "gtd-review" -> {
             val review = view.getJSONObject("review")
@@ -878,12 +877,6 @@ private fun GtdHub(model: InboxViewModel, hub: JSONObject) = with(model.menu.set
     val c = LocalTheme.current.colors
     Description(hub.getString("description"))
     Card {
-        val features = hub.getJSONObject("features")
-        SettingRow(features.getString("label"), features.getString("description"))
-        ToggleRow(model, hub.getJSONObject("pomodoro"), true, write = { gtd(it) })
-        hub.optJSONObject("pomodoroSettings")?.let { NavRow(model, it) }
-    }
-    Card(top = 12) {
         val time = hub.getJSONObject("defaultScheduleTime")
         val shown = time.getString("value")
         SettingRow(time.getString("label"), time.getString("description")) {
@@ -923,67 +916,6 @@ private fun TimeField(model: InboxViewModel, name: String, shown: String, label:
     val commit = { if (local.has("typed:$name")) commitText(edit(typed), listOf(name), listOf(shown)) }
     SettingInput(typed, label, placeholder, modifier.onFocusChanged { if (!it.isFocused) commit() }, enabled = model.failedAction == null, number = number,
         center = !number, onDone = commit) { type(name, it) }
-}
-
-@Composable
-private fun GtdPomodoro(model: InboxViewModel, pomodoro: JSONObject) = with(model.menu.settings) {
-    val c = LocalTheme.current.colors
-    Description(pomodoro.getString("description"))
-    val controls = pomodoro.optJSONObject("controls")
-    if (controls == null) {
-        val enable = pomodoro.getJSONObject("enable")
-        val label = enable.getString("label")
-        Card {
-            SettingRow(label, null, modifier = Modifier.clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { gtd(enable.getJSONObject("edit")); true } }
-                .clickable(enabled = model.menu.idle) { gtd(enable.getJSONObject("edit")) })
-        }
-        return@with
-    }
-    Card {
-        val preset = controls.getJSONObject("customPreset")
-        val minutes = pomodoro.getJSONObject("minutes")
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column {
-                Text(preset.getString("label"), style = rnText(16, 500, 21), color = c.text)
-                Text(preset.getString("description"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp))
-            }
-
-            val focusShown = minutes.getString("focus")
-            val breakShown = minutes.getString("break")
-            val both = { JSONObject().put("type", "pomodoroDurations").put("focusMinutes", local.optString("typed:focus", focusShown))
-                .put("breakMinutes", local.optString("typed:break", breakShown)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for ((name, key, shown) in listOf(Triple("focus", "focusLabel", focusShown), Triple("break", "breakLabel", breakShown))) {
-                    Column(Modifier.weight(1f)) {
-                        val label = preset.getString(key)
-                        Text(label, style = rnText(12, 600), color = c.secondaryText)
-                        val typed = local.optString("typed:$name", shown)
-                        val commit = {
-                            if (local.has("typed:focus") || local.has("typed:break")) commitText(both(), listOf("focus", "break"), listOf(focusShown, breakShown))
-                        }
-                        SettingInput(typed, label, null, Modifier.padding(top = 6.dp).fillMaxWidth().onFocusChanged { if (!it.isFocused) commit() },
-                            enabled = model.failedAction == null, number = true, onDone = commit) { type(name, it) }
-                    }
-                }
-            }
-        }
-        for (name in listOf("linkTask", "autoStartBreaks", "autoStartFocus", "completionAlert")) ToggleRow(model, controls.getJSONObject(name), true, write = { gtd(it) })
-
-
-        controls.optJSONObject("alarmNotice")?.let { notice ->
-            val context = LocalContext.current
-            val denied = remember(model.resumes) { ReminderAlarms.exactAlarmsDenied(context) }
-            if (denied) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).testTag("exact-alarm-notice"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(notice.getString("label"), style = rnText(13, 600), color = c.text)
-                Text(notice.getString("description"), style = rnText(13, 400, 18), color = c.secondaryText)
-                val action = notice.getString("actionLabel")
-                Box(Modifier.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = action; role = Role.Button; onClick { ReminderAlarms.openExactAlarmSettings(context); true } }
-                    .clickable { ReminderAlarms.openExactAlarmSettings(context) }.padding(vertical = 10.dp).testTag("exact-alarm-allow"), contentAlignment = Alignment.CenterStart) {
-                    Text(action, style = rnText(14, 600), color = c.tint)
-                }
-            }
-        }
-    }
 }
 
 @Composable

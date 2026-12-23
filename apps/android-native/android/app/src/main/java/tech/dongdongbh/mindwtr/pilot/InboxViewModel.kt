@@ -68,7 +68,7 @@ data class TaskRow(
     val focusBlockedLabel: String? = null,
 )
 
-enum class Screen(val label: String) { Today("things.agenda"), Inbox("tab.inbox"), Focus("tab.next"), Projects("nav.projects") }
+enum class Screen(val label: String) { Today("things.agenda"), Inbox("tab.inbox"), Projects("nav.projects") }
 
 
 data class FailedAction(
@@ -302,7 +302,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     val projectDetails = ProjectDetailsModel(this)
     internal val projectScroll = ProjectScrollPositions(saved)
 
-    val pomodoro = PomodoroModel(this)
 
     val nextAction: NextActionPromptModel = NextActionPromptModel(command = { menu.command("projectNextAction", it) },
         toast = { title, message -> showToast(title, message, "error", durationMs = 4200) },
@@ -412,8 +411,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (state == "background") keepLastRoute(force = true)
         ProcessCoreHost.appState(state)
 
-        if (state == "active") pomodoro.refresh(planAlarms = true)
-
         if (state == "active" && resumes > 1 && menu.list == "calendar") menu.calendarFeed("calendar")
         if (state == "active") runArchiveRetention()
     }
@@ -494,10 +491,10 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 val lastRoute = if (freshStart && entries.head == null) runCatching { runtime.sessionRestoreRead().optJSONObject("route") }
                     .onFailure { Log.w(CoreHost.TAG, "Last screen not read ${failureForLog(it)}") }.getOrNull() else null
 
-                // Resolve the common restored Inbox or Focus before projecting the default tab.
+                // Resolve the common restored Inbox before projecting the default tab.
                 // An incoming intent still wins if it arrives during the read.
                 val restoreInbox = lastRoute?.optString("pathname") == "/inbox"
-                val initialTab = if (restoreInbox) Screen.Inbox else if (lastRoute?.optString("pathname") == "/focus") Screen.Focus else screen
+                val initialTab = if (restoreInbox) Screen.Inbox else if (lastRoute?.optString("pathname") == "/focus") Screen.Today else screen
                 val lists = try {
                     read(runtime, at, initialTab)
                 } catch (failure: Throwable) {
@@ -518,7 +515,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     host = runtime; showLists(lists, ++issued); writable = true; loading = false
                     initialFocus = lists.focus
 
-                    if (screen == Screen.Focus && lists.focus == null) refreshFocus()
                     if (screen == Screen.Projects && lists.projects == null) refreshProjects()
                     if (slowStart) logSlowStart(runtime, "boot")
 
@@ -610,7 +606,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun firstContentReady(): Boolean = !loading && host != null && when {
         menu.screen != null -> !menu.firstPagePending
-        screen == Screen.Focus -> focus != null
         screen == Screen.Projects -> if (menu.quickView == "projects") projects != null else !menu.firstPagePending
         else -> !menu.firstPagePending
     }
@@ -820,7 +815,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     internal fun openSavedTask(taskId: String, projectId: String?) = menu.whenIdle {
         closeSearch()
-        if (projectId != null) openFromSearch(Screen.Projects, projectId) else { menu.toTabs(); show(Screen.Focus); highlight(taskId) }
+        if (projectId != null) openFromSearch(Screen.Projects, projectId) else { menu.toTabs(); show(Screen.Today); highlight(taskId) }
         menu.whenIdle { openEditor(taskId, "task") }
     }
 
@@ -1280,12 +1275,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (view != null && focus?.sameShown(view) == true) return
         focus = view
         view?.let(menu.focusControls::adopt)
-
-        pomodoro.refresh()
     }
 
 
-    internal fun focusRevision(): String = focusRevision
 
     private fun FocusView?.depth(): Map<String, Int> = this?.sections?.associate { it.key to it.rows.size }.orEmpty()
 
@@ -2431,7 +2423,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             stale || search != null || menu.screen != null || menu.sheet || openProjectId != null,
             menu.quickView == "projects")
         when (target) {
-            Screen.Focus -> refreshFocus()
             Screen.Projects -> refreshProjects()
             Screen.Inbox, Screen.Today -> menu.refresh()
             null -> refreshAll()
@@ -2451,7 +2442,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             when (step) {
                 AfterCommandReads.Read.Search -> readSearch(done)
                 AfterCommandReads.Read.Menu -> menu.refresh(done)
-                AfterCommandReads.Read.Focus -> background(listOf(Part.Focus, Part.Areas), { runtime -> read(runtime, at, Screen.Focus) }, done, ::showLists)
                 AfterCommandReads.Read.Projects ->
                     background(listOf(Part.Projects, Part.Project, Part.Areas), { runtime -> read(runtime, at, Screen.Projects) }, done, ::showLists)
                 AfterCommandReads.Read.AllLists -> background(Part.entries, { runtime -> read(runtime, at) }, done, ::showLists)
@@ -2556,7 +2546,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     private fun read(runtime: CoreHost, at: Depth, shown: Screen? = null) = Lists(
-        if (shown == null || shown == Screen.Focus) readFocus(runtime, null, at.focus, at.controls, initial = at.initial) else null,
+        if (shown == null) readFocus(runtime, null, at.focus, at.controls, initial = at.initial) else null,
         if (shown == null || shown == Screen.Projects) ProjectsView.parse(runtime.projects(projectTagFilter)) else null,
         at.project,
         if (shown == null || shown == Screen.Projects) readOpen(runtime, at) else null,
@@ -2587,7 +2577,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private val shownAt = HashMap<Part, Long>()
 
 
-    internal enum class Part { Focus, Projects, Project, ProjectDetails, Areas, Editor, TaskView, Search, Menu, More, MenuDialog, Pomodoro }
+    internal enum class Part { Focus, Projects, Project, ProjectDetails, Areas, Editor, TaskView, Search, Menu, More, MenuDialog }
 
 
     internal fun issue(): Long = ++issued

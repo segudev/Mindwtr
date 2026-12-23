@@ -26,7 +26,6 @@ class WriteJournal(
             "ingest" to listOf("id"), "reminderDone" to listOf("id", "id"), "reminderSnooze" to listOf("{requestId}"),
         "backupDocumentCommit" to listOf("{id,sha256}", "id"),
 
-            "pomodoroTransitionCommit" to listOf("text", "bool"),
             "projectCalendarReferenceCommit" to listOf("{request{},prepared{}}"),
         )
 
