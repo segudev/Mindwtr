@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
+import { isProjectedRecurringTask } from './recurrence';
 import { flushPendingSave, getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getThingsDay, getThingsUpcomingDays } from './things-lists';
+import { buildThingsListContent } from './things-lists-model';
 import type { AppData, Project, Task } from './types';
 
 const adapter = getStorageAdapter();
@@ -63,6 +65,81 @@ it('captures date-only starts without assigning a deadline or focus star', async
     unwrap(await host.submitQuickCapture({ captureId, text: 'Read /start:today 19:00', options }));
     expect(useTaskStore.getState()._tasksById.get(captureId)?.startTime).toContain('T');
     expect(host.openThingsCapture({ list: 'today', status: 'done' } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+});
+
+it.each(['someday', 'logbook'] as const)('matches desktop %s membership with deferred projects and an area filter', async list => {
+    const now = new Date();
+    const base = { createdAt: now.toISOString(), updatedAt: now.toISOString() };
+    const projects = (['someday', 'waiting', 'archived'] as const).map((status, order) => ({
+        ...base, id: status, title: status, status, order, areaId: 'work', color: '#000000', tagIds: [],
+    }));
+    const task = (id: string, status: Task['status'], projectId?: string): Task => ({
+        ...base, id, title: id, status, projectId, areaId: projectId ? undefined : 'work', tags: [], contexts: [],
+    });
+    const tasks = [
+        task('idea', 'someday', 'someday'), task('loose', 'someday'), task('next', 'next', 'someday'),
+        task('finished', 'done', 'waiting'), task('stored', 'archived'), task('locked', 'done', 'archived'),
+    ];
+    const areas = ['work', 'home'].map((id, order) => ({ ...base, id, name: id, order }));
+    setStorageAdapter({ getData: async () => ({
+        tasks: [...tasks, { ...task('outside', list === 'someday' ? 'someday' : 'done'), areaId: 'home' }],
+        projects, areas, sections: [], settings: { filters: { areaIds: ['work'] } },
+    }), saveData: async () => undefined });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+    const state = useTaskStore.getState();
+    const desktop = buildThingsListContent({
+        list, now, tasks: state._allTasks.filter(task => task.areaId !== 'home'), projects: state._allProjects, areas,
+    }).groups
+        .flatMap(group => group.tasks.map(task => task.id)).sort();
+    expect(desktop).toEqual(list === 'someday' ? ['idea', 'loose'] : ['finished', 'locked', 'stored']);
+    const page = { offset: 0, limit: 20 };
+    const native = list === 'someday' ? unwrap(host.getSomedayView(page)) : unwrap(host.getDoneView(page));
+    expect(native.items.flatMap(item => item.type === 'task' ? [item.row.id] : []).sort()).toEqual(desktop);
+    const selection = unwrap(host.getBulkActions({ list: list === 'someday' ? list : 'done', taskIds: desktop }));
+    expect(selection.selectedIds.sort()).toEqual(desktop.filter(id => id !== 'locked'));
+    const searchQuery = list === 'someday' ? 'idea' : 'finished';
+    const filtered = { ...page, groupBy: 'project' as const, filters: { searchQuery } };
+    const result = list === 'someday' ? unwrap(host.getSomedayView(filtered)) : unwrap(host.getDoneView(filtered));
+    expect(result.items.flatMap(item => item.type === 'task' ? [item.row.id] : [])).toEqual([searchQuery]);
+});
+
+it('matches desktop Today projections after the scheduled hour and keeps them out of selection and storage', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 21, 20) });
+    try {
+        const stamp = new Date(2026, 9, 20).toISOString();
+        const daily = (id: string, startTime: string, seriesId = id): Task => ({
+            id, title: id, status: 'next', startTime, recurrence: { rule: 'daily', strategy: 'strict', seriesId },
+            tags: [], contexts: [], createdAt: stamp, updatedAt: stamp,
+        });
+        const tasks = [
+            daily('daily', '2026-10-20T14:00'), daily('late', '2026-10-20T19:00'),
+            daily('prior', '2026-10-20T14:00'), daily('materialized', '2026-10-21T14:00', 'prior'),
+        ];
+        const saveData = vi.fn(async () => undefined);
+        setStorageAdapter({ getData: async () => ({ tasks, projects: [], sections: [], areas: [], settings: {} }), saveData });
+        const host = createNativeHostContract();
+        unwrap(await host.activate({ writeSafetyReady: true }));
+        saveData.mockClear();
+        const state = useTaskStore.getState();
+        const list = 'today';
+        const desktop = buildThingsListContent({ list, now: new Date(2026, 9, 21), tasks: state._allTasks, projects: [] });
+        const projections = desktop.groups.flatMap(group => group.tasks.filter(isProjectedRecurringTask)
+            .map(task => ({ id: task.id, source: task.sourceTaskId, group: group.id, day: getThingsDay(task.startTime) })));
+        const android = unwrap(host.getThingsListView({ list, offset: 0, limit: 20 }));
+        const native = android.items.flatMap(item => item.type === 'projection' ? [[item.id, item.groupId]] : []);
+        expect.soft(projections.map(({ source, group, day }) => [source, group, day])).toEqual([
+            ['daily', 'main', '2026-10-21'], ['late', 'evening', '2026-10-21'],
+        ]);
+        expect(native).toHaveLength(2);
+        expect(native).toEqual(projections.map(({ id, group }) => [id, group]));
+        expect(android.total).toBe(tasks.length + 2);
+        expect(unwrap(host.getBulkActions({ list, selectAll: {} })).selectedCount).toBe(tasks.length);
+        expect(useTaskStore.getState()).toBe(state);
+        expect(saveData).not.toHaveBeenCalled();
+    } finally {
+        vi.useRealTimers();
+    }
 });
 
 it('excludes repeat projections from selection and rejects stale windows after a capture', async () => {

@@ -14,7 +14,7 @@ import { TIME_ESTIMATE_FILTER_OPTIONS, TIME_ESTIMATE_OPTIONS } from './calendar-
 import { safeParseDueDate, type DateFormatter } from './date';
 import { countActiveFilterCriteria } from './filter-criteria';
 import { tFallback } from './i18n';
-import { isTaskInActiveProject } from './project-utils';
+import { createThingsListContext, isTaskInThingsList } from './things-lists';
 import { createReferenceSearchPredicate, isReferenceInVisibleProject } from './reference';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { SAVED_FILTER_NO_PROJECT_ID } from './saved-filters';
@@ -239,8 +239,9 @@ export function getSomedayGroupSectionId(groupId: string): string | undefined | 
     return groupId.startsWith(SOMEDAY_SECTION_GROUP_PREFIX) ? groupId.slice(SOMEDAY_SECTION_GROUP_PREFIX.length) : null;
 }
 
-export function selectSomedayTasks(visibleTasks: readonly Task[]): Task[] {
-    return visibleTasks.filter((task) => task.status === 'someday');
+export function selectSomedayTasks(tasks: readonly Task[], projects: readonly Project[] = [], now = new Date()): Task[] {
+    const context = createThingsListContext(projects, now);
+    return tasks.filter(task => isTaskInThingsList(task, 'someday', context));
 }
 
 export function buildSomedayFilterOptions(input: {
@@ -517,25 +518,21 @@ export function selectStatusListTasks(input: {
 
     includeArchivedProjects?: boolean;
     inboxAreaId?: string;
+    now?: Date;
 }): Task[] {
-    const projectById = new Map(input.projects.map((project) => [project.id, project]));
     if (input.kind === 'inbox') {
+        const projectById = new Map(input.projects.map((project) => [project.id, project]));
         const area = input.inboxAreaId ? { included: [input.inboxAreaId], excluded: [] } : null;
         return input.tasks.filter((task) => task.status === 'inbox' && isTaskVisibleInInbox(task, { projectById })
             && (!area || taskMatchesAreaFilterSelection(task, area, projectById, input.areaById)));
     }
-    const allProjectById = new Map(input.allProjects.map((project) => [project.id, project]));
-    const areaProjectLookup = input.kind === 'reference' ? allProjectById : projectById;
-    return input.tasks.filter((task) => {
-        if (task.deletedAt) return false;
-        if (input.kind === 'reference') {
-            if (!isReferenceInVisibleProject(task, allProjectById, input.includeArchivedProjects === true)) return false;
-        } else if (!isTaskInActiveProject(task, projectById)) {
-            return false;
-        }
-        return taskMatchesAreaFilterSelection(task, input.resolvedAreaFilter, areaProjectLookup, input.areaById)
-            && task.status === input.kind;
-    });
+    const context = createThingsListContext(input.allProjects, input.now ?? new Date());
+    const inArea = (task: Task) => taskMatchesAreaFilterSelection(task, input.resolvedAreaFilter, context.projectById, input.areaById);
+    if (input.kind === 'done') {
+        return input.tasks.filter(task => isTaskInThingsList(task, 'logbook', context) && inArea(task));
+    }
+    return input.tasks.filter(task => !task.deletedAt && task.status === 'reference'
+        && isReferenceInVisibleProject(task, context.projectById, input.includeArchivedProjects === true) && inArea(task));
 }
 
 export function buildStatusListFilterOptions(input: {
