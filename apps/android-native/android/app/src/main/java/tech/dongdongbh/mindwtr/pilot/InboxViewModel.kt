@@ -233,7 +233,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     var areaSheet by mutableStateOf(false); private set
 
-    var statusMenu by mutableStateOf<TaskRow?>(null); private set
+    internal var statusMenu by mutableStateOf<RowStatusMenu?>(null); private set
 
     var destinationFor by mutableStateOf<TaskRow?>(null); private set
     var destinationQuery by mutableStateOf(""); private set
@@ -1412,10 +1412,11 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun showAreaSheet(open: Boolean) { areaSheet = open }
 
-    fun showStatusMenu(task: TaskRow?) {
-        statusMenu = task
+    internal fun showStatusMenu(target: RowStatusMenu?) {
+        statusMenu = target
+        val task = target?.task
         checklistMoveEligible = null
-        if (task != null && task.status == "inbox") readChecklistTargets(task.id, "", eligibleOnly = true) { reply -> if (statusMenu?.id == task.id) checklistMoveEligible = task.id.takeIf { reply.getBoolean("eligible") } }
+        if (task != null && task.status == "inbox") readChecklistTargets(task.id, "", eligibleOnly = true) { reply -> if (statusMenu?.task?.id == task.id) checklistMoveEligible = task.id.takeIf { reply.getBoolean("eligible") } }
     }
 
     var checklistMoveEligible by mutableStateOf<String?>(null); private set

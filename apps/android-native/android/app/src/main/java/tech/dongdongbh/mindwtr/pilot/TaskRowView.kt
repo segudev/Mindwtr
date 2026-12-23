@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
@@ -108,6 +110,18 @@ import org.json.JSONObject
 
 enum class RowStatus { Hidden, Icon }
 
+internal class RowStatusMenu(val task: TaskRow, val commands: State<RowCommands>)
+internal data class RowCommands(val select: (() -> Unit)?, val steps: List<CustomAccessibilityAction>, val selecting: Boolean)
+
+internal fun rowCommands(actions: RowActions?, steps: List<CustomAccessibilityAction>, editable: Boolean, picked: Boolean): RowCommands {
+    val selecting = actions?.selecting == true
+    return RowCommands(
+        actions?.select.takeIf { editable && !selecting },
+        if (editable && (!selecting || picked)) steps else emptyList(),
+        selecting,
+    )
+}
+
 
 enum class RowStar { Hidden, Shown }
 
@@ -145,11 +159,20 @@ fun TaskRowItem(
     }
     val view = LocalView.current
     val finish = { view.haptic(Haptic.Complete); complete(task.id, task.taskRevision, askNext = true, inboxFeedback = inboxRow) }
+    val drag = LocalDragActions.current
+    val picked = selecting && (drag?.picked ?: (actions?.selected == true))
+    val editable = completable && !settling && !blocked
+    val commands = rowCommands(actions, drag?.steps.orEmpty(), editable, picked)
+    val currentCommands = rememberUpdatedState(commands)
+    DisposableEffect(task.id, task.taskRevision) {
+        onDispose { if (statusMenu?.commands === currentCommands) showStatusMenu(null) }
+    }
+    val showMenu = { showStatusMenu(RowStatusMenu(task, currentCommands)) }
     val runTray = { action: TrayAction ->
         when (action.id) {
             "done" -> finish()
             "focus" -> swipeFocus(task)
-            "organize" -> showStatusMenu(task)
+            "organize" -> showMenu()
             "dates" -> openDates(task)
             "delete" -> actions?.delete?.invoke() ?: editorMenu.deleteRow(task.id, task.taskRevision)
             else -> action.status?.let { target -> listed?.invoke(target) ?: changeStatus(task, target) }
@@ -161,7 +184,6 @@ fun TaskRowItem(
 
     val editCompleted = if (canEdit && !selecting && meta.parts.any { it.kind == "completed" }) { { completedAt.open(task, "edit") } } else null
     val onTap = { if (selecting) actions?.select?.invoke() else open?.invoke() ?: openEditor(task.id) }
-    val drag = LocalDragActions.current
     val selectLong = (actions?.longPress ?: actions?.select).takeIf { !settling }
     val longPress = selectLong.takeIf { drag == null }
     val currentLongPress by rememberUpdatedState(longPress)
@@ -169,7 +191,6 @@ fun TaskRowItem(
     val showStar = star != RowStar.Hidden && meta.canFocus
     val showStatus = status != RowStatus.Hidden && meta.statusControl != null
     val highlighted = listed == null && isHighlighted(task.id) && !selecting
-    val picked = selecting && (drag?.picked ?: (actions?.selected == true))
     val fill = when {
         picked -> c.filterBg
         highlighted -> theme.tintWash
@@ -247,7 +268,7 @@ fun TaskRowItem(
                 }
             }
             if (showStar) StarButton(model, task, starBlocked?.takeIf { !task.isFocusedToday }, settling)
-            if (showStatus) StatusControl(model, task, completable && !selecting && !settling)
+            if (showStatus) StatusControl(model, task, editable && (!selecting || commands.steps.isNotEmpty()), selecting, showMenu)
         }
     }
 }
@@ -439,14 +460,14 @@ internal fun rnLucideStyleAlpha(opacity: Float): Float = opacity * opacity * opa
 
 
 @Composable
-private fun StatusControl(model: InboxViewModel, task: TaskRow, editable: Boolean) = with(model) {
+private fun StatusControl(model: InboxViewModel, task: TaskRow, editable: Boolean, selecting: Boolean, showMenu: () -> Unit) = with(model) {
     val theme = LocalTheme.current
     val colors = theme.status(task.status)
     val label = task.meta.statusControl ?: return
     val owed = failedAction
     val enabled = editable && writable && !busy && (owed == null || (owed.kind == "update" && owed.id == task.id && owed.base == mapOf("status" to task.status)))
-    val spoken = t("task.aria.changeStatus").replace("{{status}}", label)
-    val tap = Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = t("task.aria.changeStatusHint")) { showStatusMenu(task) }
+    val spoken = if (selecting) t("things.move") else t("task.aria.changeStatus").replace("{{status}}", label)
+    val tap = Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = if (selecting) null else t("task.aria.changeStatusHint"), onClick = showMenu)
         .semantics { contentDescription = spoken }
     Box(Modifier.size(ROW_HEIGHT).then(tap), contentAlignment = Alignment.Center) {
         Icon(Lucide.CircleDot, null, tint = colors.text, modifier = Modifier.size(16.dp))
@@ -460,7 +481,9 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
     DestinationPicker(model)
     ChecklistTargetPicker(model)
     DatesSheet(model)
-    val task = statusMenu ?: return
+    val target = statusMenu ?: return
+    val task = target.task
+    val commands = target.commands.value
     val view = LocalView.current
     val theme = LocalTheme.current
     val c = theme.colors
@@ -469,10 +492,15 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
         .padding(20.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
             .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(20.dp)) {
-            Text(t("taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
+            val idle = menu.idle
+            Text(t(if (commands.selecting) "things.move" else "taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().semantics { heading() })
+            if (commands.selecting) {
+                RowCommandButtons(commands, idle) { showStatusMenu(null) }
+                return@Column
+            }
             val share = if (LocalDensity.current.fontScale > 1.3f) 1f else 0.42f
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (status in MENU_STATUSES) {
                     val colors = theme.status(status)
@@ -496,7 +524,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
                     }
                 }
             }
-            val idle = writable && !busy && failedAction == null
+            RowCommandButtons(commands, idle) { showStatusMenu(null) }
 
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("task.destination"), style = rnText(13, 600), color = c.secondaryText, textAlign = TextAlign.Center,
@@ -518,6 +546,15 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
     }
 }
 
+
+@Composable
+private fun RowCommandButtons(commands: RowCommands, idle: Boolean, close: () -> Unit) {
+    if (commands.select == null && commands.steps.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        commands.select?.let { select -> StatusMenuAction(t("task.select"), idle) { close(); select() } }
+        for (step in commands.steps) StatusMenuAction(step.label, idle) { close(); step.action() }
+    }
+}
 
 @Composable
 private fun ChecklistTargetPicker(model: InboxViewModel) = with(model) {
