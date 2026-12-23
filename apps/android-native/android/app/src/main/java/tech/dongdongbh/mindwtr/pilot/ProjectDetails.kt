@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -962,6 +964,9 @@ private fun CalendarButton(label: String, enabled: Boolean, color: Color, tag: S
 }
 
 
+// Between the click handler and the drawn control, so compact icons and chips keep their size.
+internal fun Modifier.projectTarget() = sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentSize()
+
 @Composable
 internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSONObject) -> Unit) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
@@ -971,14 +976,14 @@ internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSON
         Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().imePadding().semantics { testTagsAsResourceId = true }.testTag("project-notes-fullscreen")) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).hairline(c.border, top = false).padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 val collapse = t("markdown.collapse")
-                Box(Modifier.align(Alignment.CenterStart).size(44.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = collapse },
+                Box(Modifier.align(Alignment.CenterStart).clickable(role = Role.Button, onClick = close).semantics { contentDescription = collapse }.projectTarget(),
                     contentAlignment = Alignment.Center) { Icon(Ionicons.Close, null, tint = c.text, modifier = Modifier.size(24.dp)) }
                 Text(title.ifEmpty { t("project.notes") }, style = rnText(15, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 60.dp).semantics { heading() })
                 val modeLabel = t(if (editing) "markdown.preview" else "markdown.edit")
                 val shape = Corners.controlShape
-                Box(Modifier.align(Alignment.CenterEnd).size(40.dp, 34.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-                    .clickable(role = Role.Button) { editing = !editing }.semantics { contentDescription = modeLabel },
+                Box(Modifier.align(Alignment.CenterEnd).clickable(role = Role.Button) { editing = !editing }.semantics { contentDescription = modeLabel }
+                    .projectTarget().size(40.dp, 34.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape),
                     contentAlignment = Alignment.Center) { Icon(if (editing) Lucide.Eye else Lucide.Pencil, null, tint = c.tint, modifier = Modifier.size(18.dp)) }
             }
 
@@ -1013,16 +1018,16 @@ internal fun SmallButton(label: String, enabled: Boolean, tag: String? = null, c
                          modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = Corners.controlShape
-    Text(label, style = rnText(12, 700), color = color, modifier = modifier.fade(if (enabled) 1f else 0.5f).clip(shape).background(c.cardBg)
-        .rnBorder(1.dp, c.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(horizontal = 10.dp, vertical = 6.dp))
+    Text(label, style = rnText(12, 700), color = color, modifier = modifier.fade(if (enabled) 1f else 0.5f)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+        .projectTarget().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 
 @Composable
 internal fun AreaRow(label: String, area: JSONObject?, muted: Boolean = false, enabled: Boolean = true, tag: String? = null, pick: () -> Unit) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).rnBorderBottom(c.border).clickable(enabled = enabled, role = Role.Button, onClick = pick)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).rnBorderBottom(c.border).clickable(enabled = enabled, role = Role.Button, onClick = pick)
         .semantics { contentDescription = label }.then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (area != null) Box(Modifier.padding(end = 8.dp).size(10.dp).clip(CircleShape).background(LocalTheme.current.identityColorOrNull(area.menuText("color")) ?: c.tint))
@@ -1070,7 +1075,7 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
                 for (index in 0 until colors.length()) {
                     val color = colors.getString(index)
                     val chosen = options.optString("colorOverride") == color
-                    Box(Modifier.size(44.dp).clickable(enabled = !model.busy, role = Role.Button) { setColor(color) }
+                    Box(Modifier.size(48.dp).clickable(enabled = !model.busy, role = Role.Button) { setColor(color) }
                         .semantics { contentDescription = t("projects.color") + ": " + color; selected = chosen }
                         .testTag("project-color-" + color), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(30.dp).clip(CircleShape).background(coreColorOrNull(color) ?: c.tint)
@@ -1097,14 +1102,15 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
                     decorationBox = { field -> Box { if (tagDraft.isEmpty()) Text(label, style = rnText(14, 400), color = c.secondaryText); field() } })
                 val add = t("common.add")
                 Text("+", style = rnText(16, 700), color = c.tint, modifier = Modifier.drawBehind { drawLine(c.border, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }.clickable(role = Role.Button) { addTag(tagDraft); tagDraft = "" }
-                    .semantics { contentDescription = add }.testTag("project-tag-add").padding(horizontal = 10.dp, vertical = 8.dp))
+                    .semantics { contentDescription = add }.testTag("project-tag-add").projectTarget().padding(horizontal = 10.dp, vertical = 8.dp))
             }
             FlowRow(Modifier.padding(top = 12.dp).heightIn(max = 360.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (tag in options.getJSONArray("suggestions").let { list -> List(list.length()) { list.getString(it) } }) {
                     val on = tag in current
-                    Text(tag, style = rnText(12, 600), color = c.text, modifier = Modifier.clip(Corners.controlShape).background(if (on) c.filterBg else c.cardBg)
-                        .rnBorder(1.dp, c.border, Corners.controlShape).clickable(enabled = !model.busy, role = Role.Button) { setTag(tag, present = !on) }.semantics { selected = on }
+                    Text(tag, style = rnText(12, 600), color = c.text, modifier = Modifier
+                        .clickable(enabled = !model.busy, role = Role.Button) { setTag(tag, present = !on) }.semantics { selected = on }
+                        .projectTarget().clip(Corners.controlShape).background(if (on) c.filterBg else c.cardBg).rnBorder(1.dp, c.border, Corners.controlShape)
                         .padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
@@ -1188,7 +1194,7 @@ private fun ConvertSheet(model: InboxViewModel, options: JSONObject) = with(mode
                     for (destination in options.menuObjects("destinations")) {
                         val on = destination.getString("id") == convertDestination
                         Text(destination.getString("title"), style = rnText(14, 400), color = if (on) c.tint else c.text, modifier = Modifier.fillMaxWidth()
-                            .selectable(on, enabled = idle, role = Role.RadioButton) { pickDestination(destination.getString("id")) }.padding(vertical = 10.dp))
+                            .selectable(on, enabled = idle, role = Role.RadioButton) { pickDestination(destination.getString("id")) }.heightIn(min = 48.dp).padding(vertical = 10.dp))
                     }
                     val nameLabel = words.getString("sectionName")
                     Text(nameLabel, style = rnText(14, 400), color = c.text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -1229,7 +1235,7 @@ private fun ConvertSheet(model: InboxViewModel, options: JSONObject) = with(mode
 private fun ConvertButton(label: String, enabled: Boolean, tag: String? = null, onClick: () -> Unit) {
     Text(label, style = rnText(14, 700), color = LocalTheme.current.colors.text, modifier = Modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-        .padding(horizontal = 10.dp, vertical = 8.dp))
+        .projectTarget().padding(horizontal = 10.dp, vertical = 8.dp))
 }
 
 @Composable
@@ -1254,7 +1260,7 @@ private fun SectionMoveSheet(model: InboxViewModel, options: JSONObject) = with(
                         val on = destId == sectionMoveDestination
                         Text(destination.getString("title"), style = rnText(14, 400), color = if (on) c.tint else c.text, modifier = Modifier.fillMaxWidth()
                             .selectable(on, enabled = idle, role = Role.RadioButton) { pickSectionMoveDestination(destId) }
-                            .padding(vertical = 10.dp).testTag("project-section-move-dest-$destId"))
+                            .heightIn(min = 48.dp).padding(vertical = 10.dp).testTag("project-section-move-dest-$destId"))
                     }
                 }
                 preview?.let { shown ->
@@ -1284,13 +1290,13 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = rnText(16, 800), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
                 val cancel = t("common.cancel")
-                Box(Modifier.size(34.dp).clickable(role = Role.Button, onClick = ::closeSections).semantics { contentDescription = cancel },
+                Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = ::closeSections).semantics { contentDescription = cancel },
                     contentAlignment = Alignment.Center) { Icon(Ionicons.Close, null, tint = c.secondaryText, modifier = Modifier.size(20.dp)) }
             }
             if (canManage) {
                 val addShape = Corners.controlShape
-                Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).fade(if (idle) 1f else 0.5f).clip(addShape).background(theme.filledBg)
-                    .clickable(enabled = idle, role = Role.Button) { sectionDraft = SectionDraft(null, "") }.testTag("project-section-add-button")
+                Row(Modifier.fillMaxWidth().clickable(enabled = idle, role = Role.Button) { sectionDraft = SectionDraft(null, "") }
+                    .testTag("project-section-add-button").projectTarget().fillMaxWidth().heightIn(min = 42.dp).fade(if (idle) 1f else 0.5f).clip(addShape).background(theme.filledBg)
                     .padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(SettingsIonicons.Add, null, tint = theme.filledText, modifier = Modifier.size(16.dp))
                     Text(t("projects.addSection"), style = rnText(14, 800), color = theme.filledText, modifier = Modifier.padding(start = 6.dp))
@@ -1317,9 +1323,9 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
                                         val can = section.getBoolean(if (direction == "up") "canMoveUp" else "canMoveDown") && idle
                                         val label = "${t(key)}: $name"
                                         val iconShape = Corners.controlShape
-                                        Box(Modifier.padding(end = 4.dp).size(30.dp).fade(if (can) 1f else 0.4f).clip(iconShape).background(c.cardBg).rnBorder(1.dp, c.border, iconShape)
-                                            .clickable(enabled = can, role = Role.Button) { moveSection(id, direction, options) }.semantics { contentDescription = label }
-                                            .testTag("project-section-move-$direction-$id"), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.clickable(enabled = can, role = Role.Button) { moveSection(id, direction, options) }.semantics { contentDescription = label }
+                                            .testTag("project-section-move-$direction-$id").projectTarget().size(30.dp).fade(if (can) 1f else 0.4f)
+                                            .clip(iconShape).background(c.cardBg).rnBorder(1.dp, c.border, iconShape), contentAlignment = Alignment.Center) {
                                             Icon(icon, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                                         }
                                     }

@@ -1,6 +1,11 @@
 package tech.dongdongbh.mindwtr.pilot
 
 import android.content.SharedPreferences
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertFalse
@@ -10,6 +15,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ProjectPageTest {
+    @Test fun `compact controls center their artwork inside a 48 dp minimum target`() {
+        val artwork = Modifier.size(40.dp, 34.dp)
+        assertEquals(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentSize().then(artwork),
+            Modifier.projectTarget().then(artwork))
+    }
+
     @Test fun `folds belong to the current area axis only`() {
         val prefs = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
             check(method.name == "getString" && args!![0] == "mindwtr:view:group-collapse:area:v1")
