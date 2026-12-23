@@ -76,7 +76,7 @@ export type QuickCaptureDeps = {
     /** The user's date settings for the Date chip; the global configuration only where no host passes them (voice tests). */
     dateFormatting?: () => DateFormattingConfig;
     requestIdPattern: RegExp;
-    created: (taskIds: string[], before?: Task[]) => string;
+    created: (taskIds: string[], before?: Task[]) => string | undefined;
 };
 
 export type NativeQuickCapturePickerKind = 'project' | 'area' | 'context' | 'priority' | 'destination';

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
+import { createListDrops } from './native-host-contract-drop';
 import { loadNativeRequestReceipts, NativeReceiptSqliteAdapter, resetNativeRequestReceipts } from './native-request-receipts';
 import { openScratchSqlite } from './scratch-sqlite';
 import { flushPendingSave, getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
@@ -72,23 +73,61 @@ describe('a drop that was journaled but not saved', () => {
         const { undo } = unwrap(await replayed.dropListRows(JSON.parse(entry)));
         expect(read('three').startTime).toContain('T18:00');
         expect(saveData).toHaveBeenCalledTimes(1);
-        expect(undo).toBe(JSON.parse(entry).requestId);
+        const inverse = JSON.stringify({ requestId: crypto.randomUUID(), undo });
 
         const again = await restart();
         const { rev } = read('three');
         expect(await again.dropListRows(JSON.parse(entry))).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(read('three').rev).toBe(rev);
         expect(saveData).not.toHaveBeenCalled();
+        unwrap(await again.dropListRows(JSON.parse(inverse)));
+        expect(read('three').startTime).toBe(today.startTime);
+        expect(saveData).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a journaled Undo after the moved task changes', async () => {
+        const { host, restart, edit, saveData } = await launch(data());
+        const entry = journaled(host, { ids: ['three'], group: 'evening', position: 'start' });
+        const { undo } = unwrap(await host.dropListRows(JSON.parse(entry)));
+        edit(saved => Object.assign(saved.tasks.find(row => row.id === 'three')!, { title: 'Edited', rev: 99 }));
+        const replayed = await restart();
+        expect(await replayed.dropListRows({ requestId: crypto.randomUUID(), undo: undo! }))
+            .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+        expect(read('three').title).toBe('Edited');
+        expect(read('three').startTime).toContain('T18:00');
+        expect(saveData).not.toHaveBeenCalled();
+    });
+
+    it('retries the save of an Undo without applying the inverse twice', async () => {
+        const { host } = await launch(data());
+        const entry = journaled(host, { ids: ['three'], group: 'evening', position: 'start' });
+        const { undo } = unwrap(await host.dropListRows(JSON.parse(entry)));
+        const save = vi.fn<() => Promise<NativeHostResult<null>>>()
+            .mockResolvedValueOnce({ ok: false, error: { code: 'SAVE_FAILED', message: 'Disk full' } })
+            .mockResolvedValue({ ok: true, value: null });
+        const drops = createListDrops({ readiness: () => ({ ok: true, value: null }), revision: () => '', save });
+        const inverse = { requestId: crypto.randomUUID(), undo: undo! };
+        expect(await drops.dropListRows(inverse)).toMatchObject({ ok: false, error: { code: 'SAVE_FAILED' } });
+        const restored = read('three').rev;
+        expect(read('three').startTime).toBe(today.startTime);
+        unwrap(await drops.dropListRows(inverse));
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(read('three').rev).toBe(restored);
     });
 
     it('keeps the fields a move clears', async () => {
-        const { host, restart } = await launch(library({ projects: [project('p', 0)], tasks: [task('one', 0, { projectId: 'p' }), task('two', 1)] }));
+        const { host, restart, edit } = await launch(library({ projects: [project('p', 0)], tasks: [task('one', 0, { projectId: 'p' }), task('two', 1)] }));
         const { revision } = unwrap(host.getThingsListView({ list: 'anytime', offset: 0, limit: 10 }));
         const plan = unwrap(host.planListDrop({ requestId: '', list: 'anytime', revision, ids: ['one'], group: 'main', position: 'end' }));
         const replayed = await restart();
-        unwrap(await replayed.dropListRows(JSON.parse(JSON.stringify({ plan, requestId: crypto.randomUUID() }))));
+        const { undo } = unwrap(await replayed.dropListRows(JSON.parse(JSON.stringify({ plan, requestId: crypto.randomUUID() }))));
         expect(read('one').projectId).toBeUndefined();
         expect(inOrder('boardOrder')).toEqual(['two', 'one']);
+        edit(saved => Object.assign(saved.projects[0], { deletedAt: stamp }));
+        const afterDelete = await restart();
+        expect(await afterDelete.dropListRows({ requestId: crypto.randomUUID(), undo: undo! }))
+            .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+        expect(read('one').projectId).toBeUndefined();
     });
 
     it('is refused when a row it writes changed since', async () => {
@@ -98,6 +137,20 @@ describe('a drop that was journaled but not saved', () => {
         const replayed = await restart();
         expect(await replayed.dropListRows(JSON.parse(entry))).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(read('three').startTime).toBe(`${today.startTime}T14:30`);
+        expect(saveData).not.toHaveBeenCalled();
+    });
+
+    it.each(['A', 'B'])('refuses a stale gap when neighbour %s changes order', async id => {
+        const { host, restart, edit, saveData } = await launch(library({
+            tasks: [task('A', 0, today), task('B', 1024, today), task('C', 2048, today)],
+        }));
+        const entry = journaled(host, { ids: ['C'], group: 'main', position: { id: 'B', edge: 'before' } });
+        edit(saved => Object.assign(saved.tasks.find(row => row.id === id)!, {
+            focusOrder: id === 'B' ? 200 : 800, rev: 5,
+        }));
+        const replayed = await restart();
+        expect(await replayed.dropListRows(JSON.parse(entry))).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+        expect(read('C').focusOrder).toBe(2048);
         expect(saveData).not.toHaveBeenCalled();
     });
 
@@ -131,7 +184,7 @@ describe('a drop that was journaled but not saved', () => {
         expect(useTaskStore.getState()._projectsById.get('p')!.areaId).toBe('home');
         expect(unwrap(replayed.getMoreMenu()).areas.map(area => area.id)).toEqual(['home', 'work']);
         expect(headings()).toEqual(['b', 'a']);
-        unwrap(await replayed.dropListRows({ requestId: crypto.randomUUID(), undo: undo! }));
+        unwrap(await (await restart()).dropListRows({ requestId: crypto.randomUUID(), undo: undo! }));
         expect(headings()).toEqual(['a', 'b']);
     });
 
@@ -156,6 +209,15 @@ describe('a drop that was journaled but not saved', () => {
         const again = await start();
         expect(unwrap(await again.dropListRows(JSON.parse(entry)))).toEqual(first);
         expect(read('three').rev).toBe(rev);
+        const inverse = JSON.stringify({ requestId: crypto.randomUUID(), undo: first.undo });
+        unwrap(await again.dropListRows(JSON.parse(inverse)));
+        const restored = read('three').rev;
+        expect(read('three').startTime).toBe(today.startTime);
+        const afterUndo = await start();
+        unwrap(await afterUndo.dropListRows(JSON.parse(inverse)));
+        expect(read('three').rev).toBe(restored);
+        expect(await afterUndo.dropListRows({ ...JSON.parse(inverse), requestId: crypto.randomUUID() }))
+            .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         await flushPendingSave();
         sql.close();
     });
@@ -203,7 +265,7 @@ describe('a drop between rows with a hidden one before them', () => {
     });
 });
 
-it('moves a Later task to a heading that has no Later task', async () => {
+it.each([['section:b', 'b'], ['main', undefined]] as const)('moves the last Later task to empty %s', async (group, sectionId) => {
     const [tomorrow] = getThingsUpcomingDays(new Date());
     const { host } = await launch(library({
         projects: [project('p', 0)],
@@ -212,8 +274,9 @@ it('moves a Later task to a heading that has no Later task', async () => {
     }));
     const page = unwrap(host.getProjectDetailFilterView({ projectId: 'p', offset: 0, limit: 20, filters: {}, showCompleted: false, showLater: true, collapsedSectionIds: [] }));
     expect(JSON.stringify(page.items)).not.toContain('"later-section","id":"b"');
-    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), list: 'later:p', revision: page.revision, ids: ['later'], group: 'section:b', position: 'start' }));
-    expect(read('later')).toMatchObject({ sectionId: 'b', startTime: tomorrow });
+    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), list: 'later:p', revision: page.revision, ids: ['later'], group, position: 'start' }));
+    expect(read('later').sectionId).toBe(sectionId);
+    expect(read('later')).toMatchObject({ projectId: 'p', startTime: tomorrow });
 });
 
 it('leaves archived projects alone when a move renumbers the others', async () => {

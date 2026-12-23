@@ -302,7 +302,7 @@ it('moves a selection in list order to this evening in one save, refuses stale d
     const drop = { requestId: crypto.randomUUID(), list: 'today', revision: read().revision,
         ids: ['three', 'one'], group: 'evening', position: 'start' as const };
     const { undo } = unwrap(await host.dropListRows(drop));
-    expect(undo).toBe(drop.requestId);
+    expect(unwrap(await host.dropListRows(drop)).undo).toBe(undo);
     expect(saveData).toHaveBeenCalledTimes(1);
     expect(read().items.map(item => item.type === 'task' && item.row.id)).toEqual(['two', 'one', 'three']);
     expect(useTaskStore.getState()._tasksById.get('one')!.startTime).toContain('T18:00');

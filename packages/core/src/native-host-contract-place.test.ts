@@ -304,6 +304,18 @@ it('creates without an exact position in a list with its own sort', async () => 
     expect(task('a1').boardOrder).toBeUndefined();
 });
 
+it('leaves the creation intact if a renumbered neighbour was edited before Undo replay', async () => {
+    const host = await fixture([inA('one', 0), inA('two', 1)]);
+    const { captureId, undo } = await create(host, place('project:p', 'section:a', 'two', false, readProject(host).revision));
+    expect(task('two').order).not.toBe(1);
+    await useTaskStore.getState().updateTask('two', { title: 'Edited' });
+    await flushPendingSave();
+    const restarted = await fixture(saves[saves.length - 1].tasks);
+    expect(await restarted.dropListRows(undoRequest(undo!))).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    expect(task(captureId).deletedAt).toBeUndefined();
+    expect(task('two').title).toBe('Edited');
+});
+
 it('places pasted lines in order, with one Undo for all', async () => {
     const host = await fixture([inA('one', 0), inA('two', 1)]);
     const options = optionsAt(host, place('project:p', 'section:a', 'two', false, readProject(host).revision));
@@ -311,7 +323,11 @@ it('places pasted lines in order, with one Undo for all', async () => {
     const snapshot = unwrap(await host.createQuickCaptureSnapshot())!;
     const reply = unwrap(await host.submitQuickCaptureLines({ text: 'l1\nl2\nl3', options, captureIds, snapshotFileName: snapshot.fileName }));
     expect(projectOrder(host)).toEqual(['one', 'l1', 'l2', 'l3', 'two']);
-    unwrap(await host.dropListRows(undoRequest(reply.kind === 'saved' ? reply.undo! : '')));
-    expect(projectOrder(host)).toEqual(['one', 'two']);
+    const inverse = JSON.stringify(undoRequest(reply.kind === 'saved' ? reply.undo! : ''));
+    await flushPendingSave();
+    const restarted = await fixture(saves[saves.length - 1].tasks);
+    unwrap(await restarted.dropListRows(JSON.parse(inverse)));
+    unwrap(await restarted.dropListRows(JSON.parse(inverse)));
+    expect(projectOrder(restarted)).toEqual(['one', 'two']);
     expect(['one', 'two'].map(id => task(id).order)).toEqual([0, 1]);
 });
