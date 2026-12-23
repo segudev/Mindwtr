@@ -462,7 +462,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     fun openDate(field: String) = choices("projectDateOptions", JSONObject().put("field", field)) { datePicker = field to it }
     fun closeDate() { datePicker = null }
 
-    fun openSections() = choices("projectSectionOrderOptions", JSONObject()) { sections = it }
+    fun openSections() = afterCard { choices("projectSectionOrderOptions", JSONObject()) { sections = it } }
     fun readSections() {
         val id = projectId ?: return
         if (sections == null) return
@@ -471,7 +471,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
     fun closeSections() { sections = null; sectionDraft = null; sectionDelete = null; sectionArchive = null; headingMenu = null }
 
-    fun openHeading(sectionId: String) = choices("projectSectionOrderOptions", JSONObject()) { headingMenu = sectionId to it }
+    fun openHeading(sectionId: String) = afterCard { choices("projectSectionOrderOptions", JSONObject()) { headingMenu = sectionId to it } }
 
 
     fun closeOverlays() {
@@ -515,7 +515,12 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun lifecycle(action: String) {
+    private fun afterCard(run: () -> Unit) {
+        val id = projectId ?: return
+        shell.taskCard.close { if (projectId == id && shell.openProjectId == id) run() }
+    }
+
+    fun lifecycle(action: String) = afterCard {
         storeTyped()
         actionsOpen = false; actionConfirm = null; completion = null
         edit(projectId, "lifecycle", refused = { message -> shell.showToast(t("common.error"), if (action == "cancel") t("projects.cancelFailed") else message, "error") }) {
@@ -524,10 +529,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun complete() {
+    fun complete() = afterCard {
         storeTyped()
         actionsOpen = false
-        val id = projectId ?: return
+        val id = projectId ?: return@afterCard
         val ticket = replies.ticket("completion")
         shell.menu.whenIdle {
             readCompletion(id) { reply ->
@@ -572,7 +577,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun startConvert() {
+    fun startConvert() = afterCard {
         storeTyped()
         actionsOpen = false
         convertDestination = null; convertConfirm = false
@@ -605,10 +610,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun convertNow() {
-        val id = projectId ?: return
-        val destination = convertDestination ?: return
-        val expected = convertExpected ?: return
+    fun convertNow() = afterCard {
+        val id = projectId ?: return@afterCard
+        val destination = convertDestination ?: return@afterCard
+        val expected = convertExpected ?: return@afterCard
         val title = convertTitle
         closeConvert()
         var convertId = ""
@@ -621,7 +626,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
                     put("convertRequestId", convertId)
                 }
             }
-        }) { put("destinationProjectId", destination).put("title", title).put("expected", expected) } ?: return
+        }) { put("destinationProjectId", destination).put("title", title).put("expected", expected) } ?: return@afterCard
     }
 
 
@@ -640,7 +645,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun duplicate() {
+    fun duplicate() = afterCard {
         storeTyped()
         actionsOpen = false
         edit(projectId, "duplicate", refused = { shell.showToast(t("common.notice"), t("projects.duplicateFailed"), "error") }, answer = { reply ->
@@ -649,9 +654,9 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun delete() {
+    fun delete() = afterCard {
         actionsOpen = false; actionConfirm = null
-        val id = projectId ?: return
+        val id = projectId ?: return@afterCard
         var deleteId = ""
         deleteId = edit(id, "delete", refused = { shell.showToast(t("common.notice"), t("projects.deleteFailed"), "error") }, answer = { reply ->
             val deletion = reply.optJSONObject("reply")?.optJSONObject("deletion") ?: return@edit
@@ -659,7 +664,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
             shell.showToast(t("common.notice"), deletion.getString("message"), "info", deletion.getString("undoLabel"), 5_200) {
                 edit(id, "deleteUndo", refused = { shell.showToast(t("common.notice"), t("projects.restoreFailed"), "error") }) { put("deleteRequestId", deleteId) }
             }
-        }) ?: return
+        }) ?: return@afterCard
     }
 
     fun setStatus(status: String) {
@@ -735,12 +740,12 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         else edit(projectId, "sectionRename") { put("sectionId", draft.sectionId).put("title", title) }
     }
 
-    fun archiveHeading(sectionId: String, revision: String) {
+    fun archiveHeading(sectionId: String, revision: String) = afterCard {
         sectionArchive = null
         edit(projectId, "sectionArchive") { put("sectionId", sectionId).put("revision", revision) }
     }
 
-    fun deleteSection(sectionId: String) {
+    fun deleteSection(sectionId: String) = afterCard {
         sectionDelete = null
         edit(projectId, "sectionDelete") { put("sectionId", sectionId) }
     }
@@ -760,7 +765,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         }
     }
 
-    fun startSectionMove(sectionId: String) {
+    fun startSectionMove(sectionId: String) = afterCard {
         sectionMoveId = sectionId
         sectionMoveDestination = null
         readSectionMove(sectionId, null)
@@ -778,11 +783,11 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         sectionMoveDestination = null
     }
 
-    fun moveSectionToProjectNow() {
-        val id = projectId ?: return
-        val sectionId = sectionMoveId ?: return
-        val destination = sectionMoveDestination ?: return
-        val expected = sectionMove?.optJSONObject("preview")?.menuText("token") ?: return
+    fun moveSectionToProjectNow() = afterCard {
+        val id = projectId ?: return@afterCard
+        val sectionId = sectionMoveId ?: return@afterCard
+        val destination = sectionMoveDestination ?: return@afterCard
+        val expected = sectionMove?.optJSONObject("preview")?.menuText("token") ?: return@afterCard
         closeSectionMove()
         closeSections()
         var moveId = ""
@@ -794,11 +799,11 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
                     put("sectionId", sectionId).put("moveRequestId", moveId)
                 }
             }
-        }) { put("sectionId", sectionId).put("destinationProjectId", destination).put("expected", expected) } ?: return
+        }) { put("sectionId", sectionId).put("destinationProjectId", destination).put("expected", expected) } ?: return@afterCard
     }
 
-    fun convertSectionToProject(sectionId: String) {
-        val id = projectId ?: return
+    fun convertSectionToProject(sectionId: String) = afterCard {
+        val id = projectId ?: return@afterCard
         closeSectionMove()
         closeSections()
         var convertId = ""
@@ -810,7 +815,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
                     put("sectionId", sectionId).put("convertRequestId", convertId)
                 }
             }
-        }) { put("sectionId", sectionId) } ?: return
+        }) { put("sectionId", sectionId) } ?: return@afterCard
     }
 
     private val main = Handler(Looper.getMainLooper())

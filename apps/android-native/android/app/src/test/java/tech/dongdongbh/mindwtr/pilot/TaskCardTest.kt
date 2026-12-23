@@ -96,6 +96,23 @@ class TaskCardTest {
         assertEquals(listOf("save a", "save b", "duplicate"), sent)
     }
 
+    @Test fun `destructive project actions run only after a successful card save`() {
+        card.open("task:a", "a")
+        shell.editor = shell.editor!!.edit(mapOf("title" to "Edited"))
+        card.close { sent += "delete" }
+        card.failed()
+        closed()
+        assertEquals(listOf("save a"), sent)
+        card.open("task:b", "b")
+        card.close { sent += "complete project" }
+        shell.busy = true
+        closed()
+        assertEquals(listOf("save a", "save b"), sent)
+        shell.busy = false
+        card.proceed()
+        assertEquals("complete project", sent.last())
+    }
+
     @Test fun `a failed save opens the full editor and sends nothing more`() {
         card.open("task:a", "a")
         card.complete(row("a"), false)
