@@ -175,7 +175,7 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
             }
             if (completable && menu.projectBulk == null && taskCard.open == null) {
                 PlusButton(model, t("nav.addTask"), Modifier.align(Alignment.BottomEnd).padding(16.dp).size(64.dp).testTag("project-add-task-button"),
-                    width = 56.dp, height = 56.dp, shadow = 3.dp, enabled = writable && failedAction == null) { openProjectId?.let { openProjectCapture(it) } }
+                    width = 64.dp, height = 64.dp, shadow = 3.dp, enabled = writable && failedAction == null) { openProjectId?.let { openProjectCapture(it) } }
             }
             PlusInbox(model)
             BulkBar(model)

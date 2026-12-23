@@ -77,7 +77,7 @@ internal class PlusDrag(private val model: InboxViewModel) {
         val gap = lists?.gap
         val dock = plus.dock
         val over = docks.filterValues { it.isAttached && it.boundsInWindow().contains(plus.point) }.keys
-        plus.dock = over.firstOrNull { it != "dock" }
+        plus.dock = over.firstOrNull()
         lists?.aim(if (over.isNotEmpty() || plus.from.contains(plus.point) || model.taskCard.open != null) null else lists.at(plus.point))
         return (plus.dock != null || lists?.gap != null) && (dock != plus.dock || gap != lists?.gap)
     }

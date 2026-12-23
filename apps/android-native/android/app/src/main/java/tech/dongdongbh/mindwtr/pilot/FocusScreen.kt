@@ -239,7 +239,7 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
 
                     Row(Modifier.fillMaxWidth().padding(end = 4.dp, top = if (pomodoro) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-
+                        SidebarButton(model)
                         FocusDateLabel(view.dateLabel, Modifier.weight(1f).padding(start = 4.dp, end = 4.dp))
                         view.controls?.let { FocusToolbar(model, it, others, othersOpen) { toggleFocusOnly() } }
                     }

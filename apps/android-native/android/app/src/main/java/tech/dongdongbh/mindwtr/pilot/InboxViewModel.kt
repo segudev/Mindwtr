@@ -68,7 +68,7 @@ data class TaskRow(
     val focusBlockedLabel: String? = null,
 )
 
-enum class Screen(val label: String) { Home("things.home"), Today("things.agenda"), Inbox("tab.inbox"), Focus("tab.next"), Projects("nav.projects") }
+enum class Screen(val label: String) { Today("things.agenda"), Inbox("tab.inbox"), Focus("tab.next"), Projects("nav.projects") }
 
 
 data class FailedAction(
@@ -205,7 +205,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     var screen by mutableStateOf(Screen.entries.firstOrNull { it.name == saved.get<String>("screen") }
-        ?: Screen.Home); private set
+        ?: Screen.Today); private set
     var focus by mutableStateOf<FocusView?>(null); private set
 
 
@@ -611,7 +611,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun firstContentReady(): Boolean = !loading && host != null && when {
         menu.screen != null -> !menu.firstPagePending
         screen == Screen.Focus -> focus != null
-        screen == Screen.Home -> menu.more != null || error != null
         screen == Screen.Projects -> if (menu.quickView == "projects") projects != null else !menu.firstPagePending
         else -> !menu.firstPagePending
     }
@@ -2429,12 +2428,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         // A task-only write cannot change the area filter.
         // Tabs re-read on resume.
         val target = AfterCommandReads.taskTarget(action.kind, screen,
-            stale || search != null || menu.screen != null || openProjectId != null,
+            stale || search != null || menu.screen != null || menu.sheet || openProjectId != null,
             menu.quickView == "projects")
         when (target) {
             Screen.Focus -> refreshFocus()
             Screen.Projects -> refreshProjects()
-            Screen.Inbox, Screen.Today, Screen.Home -> menu.refresh()
+            Screen.Inbox, Screen.Today -> menu.refresh()
             null -> refreshAll()
         }
     }

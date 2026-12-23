@@ -89,9 +89,9 @@ private fun homeEntries(content: HomeContent, folded: Set<String>) = buildList {
 @Composable
 internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: Modifier) = with(model.menu) {
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { refresh() } }
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { readMore() } }
     val home = more
-    ReadAgainAt(home?.let { clockReadAt(emptyList(), it.view) }) { refresh() }
+    ReadAgainAt(home?.let { clockReadAt(emptyList(), it.view) }) { readMore() }
     val content = remember(home) { home?.let { HomeContent(it.view) } }
     var folded by remember { mutableStateOf(GroupCollapse.axis(prefs, "home", "area", 200).ids().toSet()) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -99,7 +99,7 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
     val entries = remember(content, folded) { content?.let { homeEntries(it, folded) }.orEmpty() }
     PullToSync(model, modifier) {
         DragList(model, home?.let { DragSource(it.view, it.revision, "projects", manual = true, cross = true) }, entries, Modifier.fillMaxSize().imePadding(),
-            PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + LocalDockInset.current), scroll, before = {
+            PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + windowNavigationBottom()), scroll, before = {
             if (home == null || content == null) return@DragList
             items(content.lists, key = { "list:" + it.getString("id") }) { HomeDestination(model, it, content.counts.optJSONObject(it.getString("id"))) }
             if (content.pinned.isNotEmpty()) {

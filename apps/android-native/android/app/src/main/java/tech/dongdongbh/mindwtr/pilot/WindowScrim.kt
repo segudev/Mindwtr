@@ -1,6 +1,9 @@
 package tech.dongdongbh.mindwtr.pilot
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.round
 
 
+/** Covers the window behind a modal. It also keeps sideways drags to itself, so the sidebar never slides in under one. */
 @Composable
 fun Modifier.windowScrim(color: Color): Modifier {
     var origin by remember { mutableStateOf(IntOffset.Zero) }
@@ -41,6 +45,7 @@ fun Modifier.windowScrim(color: Color): Modifier {
             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-shift.x, -shift.y) }
         }
         .background(color)
+        .draggable(rememberDraggableState { }, Orientation.Horizontal)
 }
 
 

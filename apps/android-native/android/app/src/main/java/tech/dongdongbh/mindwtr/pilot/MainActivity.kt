@@ -1,11 +1,5 @@
 package tech.dongdongbh.mindwtr.pilot
 
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,7 +8,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,9 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -171,11 +162,12 @@ class MainActivity : ComponentActivity() {
                 val flow = processing?.takeUnless { it.hidden }
                 val searching = search
                 val listed = menu.screen
-                val homeScroll = rememberLazyListState()
 
 
                 Column(Modifier.fillMaxSize()) {
-                    ScreenStage(screenKey(), root = TABS, slides = true, ready = { screenReady() }, Modifier.weight(1f)) {
+                    // The capture, editor, search and guided flows fill the screen, so the sidebar stays out of them.
+                    Box(Modifier.weight(1f)) { SidebarHost(model, writable && !loading && modal == null && open == null && flow == null && searching == null && listed !in FLOW_SCREENS) {
+                    ScreenStage(screenKey(), root = TABS, slides = true, ready = { screenReady() }, Modifier.fillMaxSize()) {
                         if (modal != null && writable) CaptureModalScreen(model, modal)
                         else if (open != null && writable) Box(Modifier.fillMaxSize()) {
                             open?.let { TaskEditorScreen(model, it) }
@@ -198,21 +190,21 @@ class MainActivity : ComponentActivity() {
                                 Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("boot-failure").padding(24.dp))
                             } else {
                                 val adaptive = rememberAdaptiveWindow()
-                                val hazeState = rememberHazeState()
                                 val railed = adaptive.isExpanded
-                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { if (!quickFind.back()) show(Screen.Home, slides = true) }
+                                BackHandler(enabled = screen != Screen.Today && failedAction == null) { if (!quickFind.back()) show(Screen.Today, slides = true) }
                                 val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
                                 Box(Modifier.weight(1f)) {
                                     val quick = screen == Screen.Projects && menu.quickView != "projects"
                                     val projectOpen = screen == Screen.Projects && openProjectId != null && !quick
-                                    Row(Modifier.fillMaxSize()) {
+                                    CompositionLocalProvider(LocalRailed provides railed) { Row(Modifier.fillMaxSize()) {
                                         if (railed && !projectOpen) TabRail(model, adaptive)
-                                        // The dock floats over the list: content runs underneath and shows through the frost glass.
-                                        val docked = !railed && !projectOpen
-                                        val dockInset = if (docked) tabBarHeight(navigation) else 0.dp
+                                        // The + floats over the list; selecting rows swaps it for the bulk bar.
+                                        val floats = !railed && !projectOpen
+                                        val captures = floats && bulkRoom(model) == 0.dp
+                                        val dockInset = if (captures) captureInset(navigation) else if (floats) navigation else 0.dp
                                         Box(Modifier.weight(1f)) {
-                                            ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Home.name, slides = tabSlides,
-                                                ready = { screenReady() }, Modifier.fillMaxSize().hazeSource(hazeState).clipToBounds()) {
+                                            ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Today.name, slides = tabSlides,
+                                                ready = { screenReady() }, Modifier.fillMaxSize().clipToBounds()) {
                                                 key(if (quick) menu.quickView else screen.name) { Column(Modifier.fillMaxSize().background(c.bg)) {
                                                     // Inbox and Focus fold search into their own title rows, so they need no bar above them.
                                                     if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
@@ -224,10 +216,9 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                     Box(Modifier.weight(1f).fillMaxWidth().background(c.bg)
-                                                        .then(if (quick) Modifier.padding(bottom = dockInset).consumeWindowInsets(PaddingValues(bottom = dockInset)) else Modifier).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
-                                                        CompositionLocalProvider(LocalDockInset provides if (quick) 0.dp else dockInset) { TaskCardInsets {
+                                                        .then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
+                                                        CompositionLocalProvider(LocalDockInset provides dockInset) { TaskCardInsets {
                                                             when (screen) {
-                                                                Screen.Home -> HomeScreen(model, homeScroll, Modifier.fillMaxSize())
                                                                 Screen.Today -> TodayList(model, Modifier.fillMaxSize())
                                                                 Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
                                                                 Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
@@ -237,12 +228,12 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 } }
                                             }
-                                            if (docked) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
-                                                ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier)) { TabBar(model, hazeState) }
+                                            if (captures && capture == null) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
+                                                ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier.fillMaxWidth()), contentAlignment = Alignment.BottomEnd) { CaptureFab(model) }
 
                                             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-
-                                                if (capture == null && !railed) ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(projectOpen) + if (projectOpen && menu.projectBulk == null) PlusToastLift else 0.dp))
+                                                if (captures) PlusInbox(model)
+                                                if (capture == null && !railed) ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(!captures) + if (projectOpen && menu.projectBulk == null) PlusToastLift else 0.dp))
                                                 capture?.let { CapturePopup(model, it) }
                                                 if (areaSheet) AreaSheet(model)
 
@@ -252,14 +243,15 @@ class MainActivity : ComponentActivity() {
                                                 StatusMenu(model)
                                             }
                                         }
-                                    }
+                                    } }
                                     if (capture == null && railed) Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                                        ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(railed)))
+                                        ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(true)))
                                     }
                                 }
                             }
                         }
                     }
+                    } }
                 }
 
                 if (writable && modal == null && open == null && flow == null && searching == null) QuickFindOverlay(model)
@@ -322,6 +314,8 @@ fun Modifier.hairline(color: Color, top: Boolean) = drawBehind {
 
 private const val TABS = "tabs"
 
+private val FLOW_SCREENS = setOf(MenuScreen.Weekly, MenuScreen.Daily, MenuScreen.MindSweep)
+
 private fun InboxViewModel.shownProject() = openProjectId.takeIf { menu.screen == MenuScreen.Projects || menu.screen == null && screen == Screen.Projects && menu.quickView == "projects" }
 
 private fun InboxViewModel.overlayKey(): String? = when {
@@ -347,6 +341,7 @@ private fun TopBar(model: InboxViewModel, title: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).background(c.bg)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        SidebarButton(model)
         // Inbox, Focus and Today carry their own large heading, so the bar stays a quiet utility strip there.
         val titled = model.screen != Screen.Inbox && model.screen != Screen.Focus && model.screen != Screen.Today
         Box(Modifier.weight(1f)) {
@@ -450,74 +445,34 @@ fun OwedRetry(model: InboxViewModel) {
 
 
 @Composable
-private fun tabToastBottomAboveNavigationBar(noTabBar: Boolean): Dp {
+private fun tabToastBottomAboveNavigationBar(noCapture: Boolean): Dp {
     val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    return (if (noTabBar) rnToastBottom(navigation) else rnTabToastBottom(navigation)) - navigation
+    return (if (noCapture) rnToastBottom(navigation) else rnTabToastBottom(navigation)) - navigation
 }
 
 internal fun tabContentNeedsNavigationBarPadding(railed: Boolean, projectOpen: Boolean): Boolean = railed && !projectOpen
 
-internal fun tabBarHeight(navigation: Dp): Dp = 66.dp + if (navigation >= 20.dp) navigation - 12.dp else 0.dp
+private val CAPTURE_SIZE = 64.dp
+private val CAPTURE_MARGIN = 16.dp
 
-internal fun rnTabToastBottom(navigation: Dp): Dp = tabBarHeight(navigation) + 12.dp
+private fun captureInset(navigation: Dp): Dp = navigation + CAPTURE_MARGIN + CAPTURE_SIZE
+
+internal fun rnTabToastBottom(navigation: Dp): Dp = captureInset(navigation) + 12.dp
 
 private fun quickIcon(quick: String) = when (quick) { "review" -> Lucide.ClipboardCheck; "contexts" -> Lucide.Circle; "calendar" -> Lucide.Calendar; else -> Lucide.Folder }
 
+/** The one capture button, floating at the bottom trailing corner of a tab. */
 @Composable
-private fun TabBar(model: InboxViewModel, hazeState: HazeState) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    val quick = model.menu.quickView
-
-    val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val inset = if (navigation >= 20.dp) navigation - 12.dp else 0.dp
-    val shape = Corners.floatingShape
-    val glass = HazeStyle(backgroundColor = c.bg, tint = HazeTint(theme.glass), blurRadius = 24.dp, noiseFactor = 0f, fallbackTint = HazeTint(theme.glassFallback))
-    // A floating frost-glass dock: the list scrolls underneath, every tab labelled, the open one washed.
-    Box(Modifier.plusDock(model, "dock").fillMaxWidth().height(66.dp + inset).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = inset + 6.dp)) {
-        CompositionLocalProvider(LocalDock provides true) {
-            Row(Modifier.fillMaxSize().shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
-                .clip(shape).hazeEffect(hazeState, glass).rnBorder(1.dp, theme.glassBorder, shape).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                // Two equal halves keep capture centred.
-                Row(Modifier.weight(2f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    TabItem(model, Screen.Today, Lucide.Sun)
-                    TabItem(model, Screen.Inbox, Lucide.Inbox)
-                }
-                CaptureButton(model)
-                Row(Modifier.weight(2f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    TabItem(model, Screen.Projects, quickIcon(quick), model.menu.quickLabel)
-                    MenuTab(model)
-                }
-            }
-        }
-    }
+private fun CaptureFab(model: InboxViewModel) {
+    PlusButton(model, t("nav.addTask"), Modifier.navigationBarsPadding().padding(CAPTURE_MARGIN).size(CAPTURE_SIZE).testTag("capture"),
+        width = CAPTURE_SIZE, height = CAPTURE_SIZE, shadow = 3.dp) { model.openCapture() }
 }
 
+/** Whether the side rail shows, which carries its own sidebar control. */
+internal val LocalRailed = staticCompositionLocalOf { false }
 
-internal val LocalDock = staticCompositionLocalOf { false }
-
-/** Height of the floating dock over the tab content; scrolling lists pad their end by it so the last row clears the glass. */
+/** Height at the bottom of the tab content that the floating + covers; scrolling lists pad their end by it so the last row clears it. */
 internal val LocalDockInset = staticCompositionLocalOf { 0.dp }
-
-
-/** One dock slot: icon over its label, always both, the open tab's icon sitting in a tinted pill. */
-@Composable
-internal fun RowScope.DockSlot(active: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, target: Boolean = false, icon: @Composable (Color) -> Unit) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    val color = if (active) c.tabIconSelected else c.tabIconDefault
-    val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
-    Column(modifier.weight(1f).fillMaxHeight().fade(if (pressed) 0.4f else 1f).selectable(active, press, null, role = Role.Tab, onClick = onClick)
-        .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.height(28.dp).width(48.dp).clip(Corners.controlShape).background(if (target) c.tint else if (active) theme.tintWash else Color.Transparent),
-            contentAlignment = Alignment.Center) { icon(if (target) c.onTint else color) }
-        // Capped at the compact scale so a five-slot dock never cuts a label short at large text sizes.
-        Text(label, style = rnText(11, if (active) 600 else 500, 13).compact(), color = color, maxLines = 1, softWrap = false,
-            modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
-    }
-}
 
 
 @Composable
@@ -552,19 +507,13 @@ private fun Modifier.railEdge(color: Color) = drawBehind {
 @Composable
 private fun RowScope.TabItem(model: InboxViewModel, tab: Screen, icon: ImageVector, label: String = tab.label) = with(model) {
     val c = LocalTheme.current.colors
-    val active = screen == tab
+    val active = screen == tab && !menu.sheet
     val name = when (tab) { Screen.Today -> "today"; Screen.Inbox -> "inbox"; else -> null }
     val dropped = if (name == null) Modifier else Modifier.plusDock(model, name)
     val target = name != null && plus.held?.dock == name
     val color = if (target) c.onTint else if (active) c.tabIconSelected else c.tabIconDefault
-    if (LocalDock.current) {
-        DockSlot(active, t(label), { show(tab) }, dropped, target) {
-            Icon(icon, null, tint = it, modifier = Modifier.size(22.dp))
-        }
-        return@with
-    }
     Column(
-        dropped.weight(1f).fillMaxHeight().background(if (target) c.tint else Color.Transparent, Corners.controlShape).rnTabPress(active) { show(tab) },
+        dropped.weight(1f).fillMaxHeight().background(if (target) c.tint else Color.Transparent, Corners.controlShape).rnTabPress(active) { menu.closeSheet(); show(tab) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(if (active) 26.dp else 24.dp).fade(if (active) 1f else RN_TAB_ICON_IDLE))
@@ -588,9 +537,8 @@ internal const val RN_TAB_ICON_IDLE = 0.64f
 
 @Composable
 private fun RowScope.CaptureButton(model: InboxViewModel) {
-    val dock = LocalDock.current
-    PlusButton(model, t("nav.addTask"), Modifier.weight(1f).fillMaxHeight(), if (dock) CircleShape else RoundedCornerShape(LocalTheme.current.captureRadius),
-        width = if (dock) 44.dp else 48.dp, height = if (dock) 44.dp else 38.dp, lift = if (dock) 0.dp else 6.dp, shadow = if (dock) 0.dp else 3.dp) { model.openCapture() }
+    PlusButton(model, t("nav.addTask"), Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(LocalTheme.current.captureRadius),
+        width = 48.dp, height = 38.dp, lift = 6.dp, shadow = 3.dp) { model.menu.closeSheet(); model.openCapture() }
 }
 
 

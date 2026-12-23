@@ -6,13 +6,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -414,13 +411,13 @@ private fun BoardCard(model: InboxViewModel, shown: BoardPage, card: JSONObject,
                         onDragCancel = { lifted = null; onDrag(null, Offset.Zero) },
                     ) { change, _ -> change.consume(); finger = Offset(left, top) + change.position; onDrag(lifted, finger) }
                 }
-                .draggable(rememberDraggableState { delta -> scope.launch { swipe.snapTo(swipe.value + delta) } }, Orientation.Horizontal, enabled = canEdit && !held && !wide,
-                    onDragStopped = {
-                        val side = if (swipe.value > width / 2) "left" else if (swipe.value < -width / 2) "right" else null
+                .rowSwipe(enabled = canEdit && !held && !wide,
+                    onStop = { finished ->
+                        val side = if (!finished) null else if (swipe.value > width / 2) "left" else if (swipe.value < -width / 2) "right" else null
                         scope.launch { swipe.animateTo(0f) }
 
                         side?.let { run(if (it == "left") "duplicate" else "trash") }
-                    })
+                    }) { delta -> scope.launch { swipe.snapTo(swipe.value + delta) } }
                 .graphicsLayer { translationX = swipe.value; translationY = lift; if (held && wide) alpha = 0.35f else if (held) { scaleX = 1.05f; scaleY = 1.05f; alpha = 0.85f } }
                 .shadow(if (held) 12.dp else 3.dp, shape).clip(shape).background(c.taskItemBg).focusHoverHighlight(press, shape).rnBorder(1.dp, c.border, shape).padding(12.dp)) {
                 CardFace(card)

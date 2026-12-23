@@ -1185,8 +1185,8 @@ globalThis.MindwtrHost = {
         return submit(async () => unwrap(contract.getStrings({ keys: JSON.parse(keysJson) as string[] })));
     },
 
-    swipeTrays(): string {
-        return submit(async () => unwrap(contract.getTaskRowSwipeTrays()));
+    rowSwipes(): string {
+        return submit(async () => unwrap(contract.getTaskRowSwipes()));
     },
     theme(stored: string): string {
         return submit(async () => {

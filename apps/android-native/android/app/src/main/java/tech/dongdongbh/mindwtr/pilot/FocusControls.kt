@@ -662,8 +662,8 @@ internal fun FocusDateLabel(label: String, modifier: Modifier = Modifier) {
     Column(modifier) {
         // The toolbar shares the row, so long weekdays, narrow phones and large font scales shrink the title to one line instead of breaking it.
         BasicText(head, style = pageTitleStyle.copy(color = c.text), maxLines = 1, softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = pageTitleStyle.fontSize))
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = pageTitleStyle.fontSize))
         if (rest.isNotEmpty()) BasicText(rest, style = rnText(14, 400, 20).copy(color = c.secondaryText), maxLines = 1, softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp))
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp))
     }
 }

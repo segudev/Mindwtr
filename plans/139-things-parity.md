@@ -6,13 +6,13 @@ This plan replaces two roadmap decisions: "desktop gets fixes only" and "use the
 
 ## Decisions
 
-1. **Ink stays.** Colors, type, corners and the dock keep the fork's Ink system. Parity covers structure, density, navigation, gestures and motion. No Things blue, no yellow star. Semantic hues that Theme.kt already has are fine.
+1. **Ink stays.** Colors, type, corners keep the fork's Ink system. Parity covers structure, density, navigation, gestures and motion. No Things blue, no yellow star. Semantic hues that Theme.kt already has are fine.
 2. **One definition of the lists, in core.** Both apps call it. The desktop rules in `apps/desktop/src/components/things/things-lists.ts` are the starting point.
 3. **This Evening** is a start today at 18:00 or later, as on desktop. No new synced field. Core exposes the patch and the test, so no app hardcodes 18:00.
    Choosing it gives no alert at 18:00; a typed time does.
    Tasks in a Someday project and Waiting tasks leave Anytime. Today never sets the star, so the focus limit cannot block a move.
 4. **When and Deadline stay independent.** Reading a list never writes a date.
-5. **Android home becomes the root screen**: Inbox, then Today, Upcoming, Anytime, Someday, Logbook, then areas with their projects, then the GTD views. Today takes Focus's place in the dock. Focus stays reachable from home, and its links and widgets keep working.
+5. **Android home is the sidebar**, opened by a right swipe or the header button; Today is the root screen, there is no dock, and one large + sits at the bottom right. Home lists Inbox, then Today, Upcoming, Anytime, Someday, Logbook, then areas with their projects, then the GTD views. Focus stays reachable from home, and its links and widgets keep working.
 6. **Every gesture keeps a visible, accessible alternative.**
 7. **The desktop interface leaves QA** and becomes the normal macOS interface. The QA profile keeps only its data isolation.
 

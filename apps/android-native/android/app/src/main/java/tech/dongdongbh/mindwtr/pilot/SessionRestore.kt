@@ -35,7 +35,6 @@ fun lastRouteOf(
         MenuScreen.Settings, MenuScreen.Weekly, MenuScreen.Daily, MenuScreen.MindSweep, MenuScreen.WidgetList -> null
 
         null -> when (screen) {
-            Screen.Home -> LastRoute("/menu")
             Screen.Today -> LastRoute("/today")
             Screen.Focus -> LastRoute("/focus")
             Screen.Inbox -> LastRoute("/inbox")

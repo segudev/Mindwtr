@@ -65,7 +65,7 @@ fun ContextsList(model: InboxViewModel) = with(model.menu) {
     val selected = view.optJSONArray("selectedIds").ids()
 
     BackHandler(enabled = bulk != null && dialog == null && model.failedAction == null) { endSelection(); reload() }
-    LazyColumn(Modifier.fillMaxSize().testTag("contexts-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("contexts-list"), contentPadding = PaddingValues(bottom = 16.dp + LocalDockInset.current)) {
         item(key = "search") {
             Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

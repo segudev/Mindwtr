@@ -4,9 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -221,7 +218,9 @@ fun ArchiveSwipe(model: InboxViewModel, enabled: Boolean, restore: String, delet
     val settle = { to: Float -> scope.launch { offset.animateTo(to) }; Unit }
     LaunchedEffect(enabled) { if (!enabled) offset.snapTo(0f) }
     val actions = if (enabled) listOf(CustomAccessibilityAction(restore) { onRestore(); true }, CustomAccessibilityAction(delete) { onDelete(); true }) else emptyList()
-    Box(Modifier.padding(bottom = 12.dp)) {
+    Box(Modifier.padding(bottom = 12.dp).rowSwipe(enabled, anywhere = { offset.value != 0f },
+        onStop = { settle(if (offset.value > open / 2) open else if (offset.value < -open / 2) -open else 0f) },
+    ) { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceIn(-open, open)) } }) {
         if (offset.value != 0f) {
             val right = offset.value > 0f
             val shape = Corners.controlShape
@@ -234,11 +233,7 @@ fun ArchiveSwipe(model: InboxViewModel, enabled: Boolean, restore: String, delet
                 Text(if (right) restore else delete, style = rnText(14, 600), color = theme.onAction, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }.draggable(
-            state = rememberDraggableState { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceIn(-open, open)) } },
-            orientation = Orientation.Horizontal, enabled = enabled,
-            onDragStopped = { settle(if (offset.value > open / 2) open else if (offset.value < -open / 2) -open else 0f) },
-        )) { content(actions) }
+        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content(actions) }
     }
 }
 

@@ -235,7 +235,7 @@ class ListDropTest {
     @Test fun moveToAreaShowsItsPickerWhereverItWasAsked() {
         assertTrue(projectOverlaysShown(Screen.Projects, null, areaMove = false))
         assertFalse(projectOverlaysShown(Screen.Projects, "p", areaMove = false))
-        assertFalse(projectOverlaysShown(Screen.Home, null, areaMove = false))
+        assertFalse(projectOverlaysShown(Screen.Today, null, areaMove = false))
         for (screen in Screen.entries) assertTrue(projectOverlaysShown(screen, null, areaMove = true))
     }
 }

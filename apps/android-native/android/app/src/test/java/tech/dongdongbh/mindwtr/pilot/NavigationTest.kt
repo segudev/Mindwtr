@@ -10,7 +10,6 @@ class NavigationTest {
 
     @Test
     fun `every top level screen saves a route it can be restored from`() {
-        assertEquals("/menu", route(Screen.Home))
         assertEquals("/today", route(Screen.Today))
         assertEquals("/inbox", route(Screen.Inbox))
         assertEquals("/focus", route(Screen.Focus))
@@ -19,18 +18,18 @@ class NavigationTest {
 
     @Test
     fun `an area page saves its area`() {
-        assertEquals("/area/a1", route(Screen.Home, MenuScreen.Area, area = "a1"))
-        assertNull(route(Screen.Home, MenuScreen.Area))
-        assertEquals("/upcoming", route(Screen.Home, MenuScreen.Upcoming, area = "a1"))
-        assertNull(route(Screen.Home, MenuScreen.Area, area = "a1", search = true))
+        assertEquals("/area/a1", route(Screen.Today, MenuScreen.Area, area = "a1"))
+        assertNull(route(Screen.Today, MenuScreen.Area))
+        assertEquals("/upcoming", route(Screen.Today, MenuScreen.Upcoming, area = "a1"))
+        assertNull(route(Screen.Today, MenuScreen.Area, area = "a1", search = true))
     }
 
     @Test
-    fun `a project returns to the area page or the Home it was opened from`() {
-        val fromArea = projectReturnFrom(Screen.Home, MenuScreen.Area, true, null, null)
-        assertEquals(ProjectReturn(Screen.Home, MenuScreen.Area), fromArea)
+    fun `a project returns to the area page or the tab it was opened from`() {
+        val fromArea = projectReturnFrom(Screen.Today, MenuScreen.Area, true, null, null)
+        assertEquals(ProjectReturn(Screen.Today, MenuScreen.Area), fromArea)
         assertEquals(fromArea, projectReturnOf(projectReturnText(fromArea)))
-        assertEquals(ProjectReturn(Screen.Home, null), projectReturnFrom(Screen.Home, null, true, null, null))
+        assertEquals(ProjectReturn(Screen.Today, null), projectReturnFrom(Screen.Today, null, true, null, null))
         assertEquals(fromArea, projectReturnFrom(Screen.Projects, null, true, "p1", fromArea))
         assertNull(projectReturnFrom(Screen.Projects, null, true, null, fromArea))
     }

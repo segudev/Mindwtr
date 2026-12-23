@@ -1,74 +1,58 @@
 package tech.dongdongbh.mindwtr.pilot
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.testTag
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalView
-import kotlin.math.abs
 import androidx.compose.animation.core.animate
-import androidx.compose.runtime.derivedStateOf
-import kotlinx.coroutines.Job
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,11 +64,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -92,19 +82,34 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 
@@ -149,8 +154,8 @@ fun TaskRowItem(
     val canEdit = !blocked && writable && !busy && failedAction == null
     val selecting = actions?.selecting == true
     val listed = actions?.status
-    val tray = SwipeTrays.of(task.status, task.isFocusedToday)?.takeIf { completable && !selecting }
-    val trayEnabled = { action: TrayAction ->
+    val swipes = RowSwipes.of(task.status, task.isFocusedToday)?.takeIf { completable && !selecting }
+    val canSwipe = { action: SwipeAction ->
         when (action.id) {
             "done" -> canTick && !busy && !settling
             "restore", "next" -> if (listed != null) canEdit else writable && !busy && (failedAction == null || failedAction == statusAction(task, action.status.orEmpty()))
@@ -168,18 +173,18 @@ fun TaskRowItem(
         onDispose { if (statusMenu?.commands === currentCommands) showStatusMenu(null) }
     }
     val showMenu = { showStatusMenu(RowStatusMenu(task, currentCommands)) }
-    val runTray = { action: TrayAction ->
+    val runSwipe = { action: SwipeAction ->
         when (action.id) {
             "done" -> finish()
             "focus" -> swipeFocus(task)
-            "organize" -> showMenu()
             "dates" -> openDates(task)
             "delete" -> actions?.delete?.invoke() ?: editorMenu.deleteRow(task.id, task.taskRevision)
             else -> action.status?.let { target -> listed?.invoke(target) ?: changeStatus(task, target) }
         }
         Unit
     }
-    val trayActions = tray?.let { it.swipeRight + it.swipeLeft }.orEmpty().filter(trayEnabled)
+    val swipeRight = swipes?.right?.takeIf(canSwipe)
+    val swipeLeft = swipes?.left?.takeIf(canSwipe)
     val onLongDone = if (task.status != "done" && canTick && !busy) { { completedAt.open(task, "complete") } } else null
 
     val editCompleted = if (canEdit && !selecting && meta.parts.any { it.kind == "completed" }) { { completedAt.open(task, "edit") } } else null
@@ -200,14 +205,14 @@ fun TaskRowItem(
         else -> null
     }
     val boxed = selecting || done || cancelled != null || (completable && task.status != "reference")
-    val restore = trayActions.firstOrNull { it.id == "restore" }
+    val restore = swipeRight?.takeIf { it.id == "restore" }
     val tick = rowTick(selecting, ticked, done || cancelled != null,
         complete = if (canTick) RowTick(t("review.markDone"), finish) else null,
         undo = RowTick(t("common.undo")) { uncomplete(task.id) },
-        restore = restore?.let { RowTick(it.label) { runTray(it) } })
+        restore = restore?.let { RowTick(it.label) { runSwipe(it) } })
     val lead = with(LocalDensity.current) { ((ROW_HEIGHT - taskTitleStyle.lineHeight.toDp()) / 2).coerceAtLeast(4.dp) }
     val faded = rememberProgress(done && !theme.isEink)
-    SwipeTray(tray, enabled = trayActions.isNotEmpty(), isEnabled = trayEnabled, run = runTray, onLongDone = onLongDone) {
+    SwipeRow(swipeRight, swipeLeft, runSwipe) {
         Row(
             Modifier.fillMaxWidth().then(if (LocalLifted.current) Modifier else Modifier.background(c.bg))
                 .then(if (fill != null) Modifier.background(fill, Corners.controlShape) else Modifier)
@@ -237,7 +242,7 @@ fun TaskRowItem(
                                 if (selecting) selected = picked
                                 if (open != null && canEdit && !selecting) expand { open(); true }
                                 if (drag != null && selectLong != null) onLongClick(t(if (picked) "task.deselect" else "task.select")) { selectLong(); true }
-                                val all = drag?.moves.orEmpty() + trayActions.map { action -> CustomAccessibilityAction(action.label) { runTray(action); true } } +
+                                val all = drag?.moves.orEmpty() + listOfNotNull(swipeRight, swipeLeft).map { action -> CustomAccessibilityAction(action.label) { runSwipe(action); true } } +
                                     listOfNotNull(editCompleted?.let { edit -> CustomAccessibilityAction(t("task.editCompletedAt")) { edit(); true } })
                                 if (all.isNotEmpty()) customActions = all
                             }
@@ -677,128 +682,118 @@ fun ToastCard(model: InboxViewModel, modifier: Modifier) {
 }
 
 
-internal const val TRAY_FRICTION = 1.25f
-internal const val TRAY_OPEN_THRESHOLD_DP = 72f
-internal const val TRAY_DRAG_OFFSET_DP = 28f
-private const val TRAY_BUTTON_DP = 76
-private const val TRAY_GAP_DP = 6
-private const val TRAY_MARGIN_DP = 8
-internal const val TRAY_LABEL_MAX_FONT_SCALE = 1.2f
-private const val TRAY_DRAG_TOSS = 0.05f
+internal const val SWIPE_COMMIT_DP = 96f
+private const val SWIPE_RESISTANCE = 0.35f
+private const val SWIPE_ZONE = 0.55f
 
-internal fun trayButtonColor(theme: MindwtrTheme, id: String): Color = when (id) {
+private fun swipeColor(theme: MindwtrTheme, id: String): Color = when (id) {
     "done" -> theme.status("done").text
     "focus" -> theme.star
-    "organize", "next" -> theme.status("next").text
+    "next" -> theme.status("next").text
     "dates" -> theme.status("someday").text
     "restore" -> theme.status("inbox").text
     else -> theme.einkSafe(theme.deleteAction)
 }
 
-internal fun trayWidthDp(buttons: Int): Int = if (buttons == 0) 0 else buttons * TRAY_BUTTON_DP + (buttons - 1) * TRAY_GAP_DP + TRAY_MARGIN_DP
+private fun swipeIcon(action: SwipeAction): ImageVector = when (action.id) {
+    "done" -> Lucide.Circle
+    "focus" -> if (action.focused) Lucide.StarFilled else Lucide.Star
+    "dates" -> Lucide.CalendarDays
+    "restore" -> Lucide.RotateCcw
+    "next" -> Lucide.ArrowRight
+    else -> Lucide.Trash2
+}
 
-internal fun trayDragOffset(start: Float, dragged: Float, dragOffset: Float, left: Float, right: Float): Float =
-    if (abs(dragged) < dragOffset) start else (start + dragged / TRAY_FRICTION).coerceIn(-right, left)
+internal fun swipeOffset(dragged: Float, commit: Float, right: Boolean, left: Boolean): Float {
+    if (dragged > 0f && !right || dragged < 0f && !left) return 0f
+    val distance = abs(dragged)
+    return if (distance <= commit) dragged else (commit + (distance - commit) * SWIPE_RESISTANCE) * sign(dragged)
+}
 
-internal fun settleTray(start: Float, offset: Float, velocity: Float, threshold: Float, left: Float, right: Float): Float {
-    val moved = offset - start + TRAY_DRAG_TOSS * velocity / TRAY_FRICTION
-    return when {
-        start > 0f -> if (moved > -threshold) left else 0f
-        start < 0f -> if (moved < threshold) -right else 0f
-        moved > threshold && left > 0f -> left
-        moved < -threshold && right > 0f -> -right
-        else -> 0f
+internal fun startsRowSwipe(x: Float, width: Int, rtl: Boolean): Boolean = (if (rtl) width - x else x) in 0f..width * SWIPE_ZONE
+
+/**
+ * A row's own sideways swipe. It starts only on the leading part of the row, over the check and the title, and only toward a side
+ * that has an action. Every other drag is left for the sidebar.
+ */
+@Composable
+internal fun Modifier.rowSwipe(enabled: Boolean, right: Boolean = true, left: Boolean = true, anywhere: () -> Boolean = { false },
+                               onStart: () -> Unit = {}, onStop: (finished: Boolean) -> Unit, onDrag: (Float) -> Unit): Modifier {
+    val takesRight by rememberUpdatedState(right)
+    val takesLeft by rememberUpdatedState(left)
+    val whole by rememberUpdatedState(anywhere)
+    val start by rememberUpdatedState(onStart)
+    val stop by rememberUpdatedState(onStop)
+    val drag by rememberUpdatedState(onDrag)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    if (!enabled) return this
+    return pointerInput(rtl) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!whole() && !startsRowSwipe(down.position.x, size.width, rtl)) return@awaitEachGesture
+            var first = 0f
+            val begun = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                if (if (over > 0f) takesRight else takesLeft) { change.consume(); first = over }
+            } ?: return@awaitEachGesture
+            var finished = false
+            start()
+            try {
+                drag(first)
+                finished = horizontalDrag(begun.id) { drag(it.positionChange().x); it.consume() }
+            } finally {
+                stop(finished)
+            }
+        }
     }
 }
 
-internal fun releaseTray(start: Float, dragged: Float, velocity: Float, dragOffset: Float, threshold: Float, left: Float, right: Float): Float =
-    if (abs(dragged) < dragOffset) start else settleTray(start, trayDragOffset(start, dragged, dragOffset, left, right), velocity, threshold, left, right)
+internal fun swipeSide(offset: Float, commit: Float): Int = if (offset >= commit) 1 else if (offset <= -commit) -1 else 0
 
-private fun Tray?.buttonIds() = this?.let { listOf(it.swipeRight.map(TrayAction::id), it.swipeLeft.map(TrayAction::id)) }
-
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SwipeTray(tray: Tray?, enabled: Boolean, isEnabled: (TrayAction) -> Boolean, run: (TrayAction) -> Unit,
-                      onLongDone: (() -> Unit)?, content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    val left = with(density) { trayWidthDp(tray?.swipeRight?.size ?: 0).dp.toPx() }
-    val right = with(density) { trayWidthDp(tray?.swipeLeft?.size ?: 0).dp.toPx() }
-    val threshold = with(density) { TRAY_OPEN_THRESHOLD_DP.dp.toPx() }
-    val dragOffset = with(density) { TRAY_DRAG_OFFSET_DP.dp.toPx() }
-    val labels = density.fontScale <= TRAY_LABEL_MAX_FONT_SCALE
+private fun SwipeRow(right: SwipeAction?, left: SwipeAction?, run: (SwipeAction) -> Unit, content: @Composable () -> Unit) {
+    val commit = with(LocalDensity.current) { SWIPE_COMMIT_DP.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val moves = motionOn()
     var offset by remember { mutableFloatStateOf(0f) }
+    var dragged by remember { mutableFloatStateOf(0f) }
+    var armed by remember { mutableIntStateOf(0) }
+    var started by remember { mutableStateOf<Pair<SwipeAction?, SwipeAction?>>(null to null) }
     var motion by remember { mutableStateOf<Job?>(null) }
     // Only recompose when the exposed side changes. Translation runs in layout.
     val side by remember { derivedStateOf { offset.compareTo(0f) } }
-    val scope = rememberCoroutineScope()
-    var start by remember { mutableFloatStateOf(0f) }
-    var dragged by remember { mutableFloatStateOf(0f) }
-    var aimed by remember { mutableFloatStateOf(0f) }
-    var opened by remember { mutableStateOf(tray.buttonIds()) }
-    val moves = motionOn()
-    fun settle(to: Float) {
+    fun settle() {
         motion?.cancel()
-        if (moves) motion = scope.launch { animate(offset, to, animationSpec = Motion.spec(Motion.BASE)) { value, _ -> offset = value } }
-        else offset = to
+        if (moves) motion = scope.launch { animate(offset, 0f, animationSpec = Motion.spec(Motion.BASE)) { value, _ -> offset = value } }
+        else offset = 0f
     }
-    val view = LocalView.current
-    val press = { action: TrayAction ->
-        settle(0f)
-        run(action)
-    }
-    if (side != 0 && (!enabled || opened != tray.buttonIds())) LaunchedEffect(Unit) { settle(0f) }
-    Box(if (side != 0) Modifier.clipToBounds() else Modifier) {
-        if (tray != null && side > 0) TrayButtons(tray.swipeRight, Alignment.Start, labels, isEnabled, press,
-            onLongDone?.let { long -> { settle(0f); long() } })
-        if (tray != null && side < 0) TrayButtons(tray.swipeLeft, Alignment.End, labels, isEnabled, press, null)
-        Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }.draggable(
-            state = rememberDraggableState { delta ->
-                dragged += delta
-                offset = trayDragOffset(start, dragged, dragOffset, left, right)
-                val target = settleTray(start, offset, 0f, threshold, left, right)
-                if (target != aimed) { aimed = target; view.haptic(Haptic.Threshold) }
-            },
-            orientation = Orientation.Horizontal, enabled = enabled,
-            onDragStarted = { motion?.cancel(); start = offset; dragged = 0f; aimed = offset; opened = tray.buttonIds() },
-            onDragStopped = { velocity -> settle(releaseTray(start, dragged, velocity, dragOffset, threshold, left, right)) },
-        )) {
-            content()
-            if (side != 0) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onLongPress = { }) { settle(0f) } })
-        }
+    val enabled = right != null || left != null
+    if (side != 0 && !enabled) LaunchedEffect(Unit) { settle() }
+    Box((if (side != 0) Modifier.clipToBounds() else Modifier).rowSwipe(enabled, right != null, left != null,
+        onStart = { motion?.cancel(); dragged = offset; armed = 0; started = right to left },
+        onStop = { finished ->
+            val action = if (!finished) null else if (armed > 0) right else if (armed < 0) left else null
+            val shown = if (armed > 0) started.first else started.second
+            settle()
+            if (action != null && action == shown) run(action)
+        },
+    ) { delta ->
+        dragged += delta
+        offset = swipeOffset(dragged, commit, right != null, left != null)
+        val next = swipeSide(offset, commit)
+        if (next != armed) { armed = next; view.haptic(Haptic.Threshold) }
+    }) {
+        (if (side > 0) started.first else if (side < 0) started.second else null)?.let { SwipeBackdrop(it, side > 0, armed != 0) }
+        Box(Modifier.absoluteOffset { IntOffset(offset.roundToInt(), 0) }) { content() }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxScope.TrayButtons(actions: List<TrayAction>, side: Alignment.Horizontal, labels: Boolean,
-                                 isEnabled: (TrayAction) -> Boolean, press: (TrayAction) -> Unit, onLongDone: (() -> Unit)?) {
+private fun BoxScope.SwipeBackdrop(action: SwipeAction, right: Boolean, armed: Boolean) {
     val theme = LocalTheme.current
-    Row(Modifier.matchParentSize().wrapContentWidth(side), horizontalArrangement = Arrangement.spacedBy(TRAY_GAP_DP.dp)) {
-        for (action in actions) {
-            val enabled = isEnabled(action)
-            val long = onLongDone?.takeIf { action.id == "done" && enabled }
-            val spoken = if (action.id == "delete") t("task.aria.delete") else t("task.aria.action").replace("{{action}}", action.label)
-            val color = trayButtonColor(theme, action.id)
-            Column(Modifier.fade(if (enabled) 1f else 0.5f).width(TRAY_BUTTON_DP.dp).fillMaxHeight().heightIn(min = 48.dp).background(color)
-                .testTag("swipe-${action.id}")
-                .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = long,
-                    onLongClickLabel = long?.let { t("task.completeBackdateHintMobile") }) { press(action) }
-                .semantics { contentDescription = spoken }.padding(horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                val icon = when (action.id) {
-                    "done" -> Lucide.Circle
-                    "focus" -> if (action.focused) Lucide.StarFilled else Lucide.Star
-                    "organize" -> Lucide.FolderOpen
-                    "dates" -> Lucide.CalendarDays
-                    "restore" -> Lucide.RotateCcw
-                    "next" -> Lucide.ArrowRight
-                    else -> Lucide.Trash2
-                }
-                val onColor = theme.onActionSurface(color)
-                Icon(icon, null, tint = onColor, modifier = Modifier.size(20.dp))
-                if (labels) Text(action.label, style = rnText(12, 600), color = onColor, textAlign = TextAlign.Center, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
-            }
-        }
+    val color = swipeColor(theme, action.id)
+    Box(Modifier.matchParentSize().background(if (armed) color else theme.colors.filterBg).testTag("swipe-${action.id}").padding(horizontal = 24.dp),
+        contentAlignment = if (right) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight) {
+        Icon(swipeIcon(action), null, tint = if (armed) theme.onActionSurface(color) else color, modifier = Modifier.size(22.dp))
     }
 }

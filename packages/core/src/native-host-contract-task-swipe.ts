@@ -108,14 +108,14 @@ export function createTaskSwipeMethods(deps: {
         return task && !task.deletedAt ? task : null;
     };
     return {
-        getTaskRowSwipeTrays(): NativeHostResult<{ trays: Record<string, TaskRowSwipeActions> }> {
+        getTaskRowSwipes(): NativeHostResult<{ swipes: Record<string, TaskRowSwipeActions> }> {
             const t = deps.t();
-            const trays: Record<string, TaskRowSwipeActions> = {};
+            const swipes: Record<string, TaskRowSwipeActions> = {};
             for (const status of STATUSES) {
-                trays[status] = buildTaskRowSwipeActions({ task: { status, isFocusedToday: false }, t });
-                trays[`${status}:focused`] = buildTaskRowSwipeActions({ task: { status, isFocusedToday: true }, t });
+                swipes[status] = buildTaskRowSwipeActions({ status, isFocusedToday: false }, t);
+                swipes[`${status}:focused`] = buildTaskRowSwipeActions({ status, isFocusedToday: true }, t);
             }
-            return { ok: true, value: { trays } };
+            return { ok: true, value: { swipes } };
         },
 
         getFocusRowMenus(input: { deferIds: string[]; reviewIds: string[]; day?: string }): NativeHostResult<{

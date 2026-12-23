@@ -139,8 +139,7 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
     val tertiaryText = if (isDark) TERTIARY_DARK else TERTIARY_LIGHT
     val strongLine = if (isDark) STRONG_LINE_DARK else STRONG_LINE_LIGHT
 
-    // Frost glass for surfaces that float above content (nav bar, menus, bulk bars).
-    val glass = if (isDark) rgba(22, 22, 22, 0.62f) else rgba(250, 250, 250, 0.70f)
+    // Frost glass for surfaces that float above content (menus, bulk bars).
     val glassFallback = if (isDark) rgba(22, 22, 22, 0.94f) else rgba(250, 250, 250, 0.95f)
     val glassBorder = if (isDark) rgba(255, 255, 255, 0.08f) else rgba(0, 0, 0, 0.08f)
 
@@ -198,7 +197,7 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
 
     val availableBg = wash(colors.tint, 0.04f, 0.06f)
 
-    val sheetScrim = rgba(0, 0, 0, 0.36f)
+    val pageDim = if (isEink) Color.Transparent else if (isDark) rgba(0, 0, 0, 0.36f) else rgba(0, 0, 0, 0.06f)
     val overflowScrim = rgba(0, 0, 0, 0.28f)
 
     val tintWash = colors.tint.copy(alpha = 0.08f)
@@ -345,6 +344,7 @@ object Corners {
     val controlShape = RoundedCornerShape(control)
     val floatingShape = RoundedCornerShape(floating)
     val sheetShape = RoundedCornerShape(topStart = floating, topEnd = floating)
+    val pageShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
 }
 
 

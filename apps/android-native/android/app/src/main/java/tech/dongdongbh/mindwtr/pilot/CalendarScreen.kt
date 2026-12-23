@@ -409,7 +409,7 @@ private fun DetailsPane(model: InboxViewModel, view: JSONObject, details: JSONOb
                 }).semantics { contentDescription = handle }.padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(42.dp, 4.dp).clip(CircleShape).background(c.border))
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp + LocalDockInset.current)) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(details.getString("title"), style = rnText(16, 600), color = c.text, modifier = Modifier.weight(1f).padding(bottom = 12.dp).semantics { heading() })
                     val add = text.getString("addTask")
@@ -670,7 +670,7 @@ private fun WeekTimeline(model: InboxViewModel, content: JSONObject, placed: Pla
         if (scrolledFor != weekKey) { content.optInt("nowMinutes", -1).takeIf { it >= 0 }?.let { down.toMinute(it, density) }; scrolledFor = weekKey }
     }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(down).padding(top = 7.dp, bottom = 24.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(down).padding(top = 7.dp, bottom = 24.dp + LocalDockInset.current)) {
         Row(Modifier.fillMaxWidth()) {
             Box(pin.width(GUTTER).height(height)) {
                 for (index in 0 until labels.length()) {
@@ -848,7 +848,7 @@ private fun DayView(model: InboxViewModel, view: JSONObject, content: JSONObject
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(down).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(down).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp + LocalDockInset.current),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DayTimeline(model, content, placed, dayKey)
             val shape = Corners.controlShape
@@ -1000,7 +1000,7 @@ private fun DayBlock(model: InboxViewModel, item: JSONObject, dayKey: String, ex
 private fun ScheduleView(model: InboxViewModel, view: JSONObject, content: JSONObject, placed: Placed) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
-    LazyColumn(Modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
+    LazyColumn(Modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp + LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         items(placed.days, key = { it.getString("key") }) { day ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

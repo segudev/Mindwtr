@@ -150,7 +150,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
 
 
             || (menu.screen == MenuScreen.Settings && menu.settings.uncommitted)
-            || (projectDraft.isNotBlank() && ((menu.screen == null && screen == Screen.Home) || openProjectId == null && (menu.screen == MenuScreen.Projects
+            || (projectDraft.isNotBlank() && (menu.sheet || openProjectId == null && (menu.screen == MenuScreen.Projects
                 || (menu.screen == null && screen == Screen.Projects && menu.quickView == "projects"))))
     }
 
@@ -265,7 +265,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
         when {
             pathname == "/inbox" -> { menu.toTabs(); show(Screen.Inbox) }
 
-            pathname == "/menu" -> { menu.toTabs(); show(Screen.Home) }
+            pathname == "/menu" -> { menu.toTabs(); show(Screen.Today); menu.openSheet() }
             pathname == "/history" -> menu.openRoute(if (params.optString("tab") == "archived") "/archived" else "/done")
             pathname.startsWith("/area/") -> menu.openArea(pathname.removePrefix("/area/"))
             pathname.startsWith("/saved-search/") -> menu.openSavedSearch(pathname.removePrefix("/saved-search/"))

@@ -63,7 +63,7 @@ fun ReviewList(model: InboxViewModel) = with(model.menu) {
     val selected = bulk?.optJSONArray("selectedIds").ids()
     val scope = view.optJSONObject("scope")
     BackHandler(enabled = bulk != null && dialog == null && model.failedAction == null) { endSelection(); reload() }
-    LazyColumn(Modifier.fillMaxSize().testTag("review-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("review-list"), contentPadding = PaddingValues(bottom = 16.dp + LocalDockInset.current)) {
         if (bulk == null) item(key = "actions") {
             // The tab's own tools sit under the shared header on the page itself, as on Inbox, not in a separate band.
             FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),

@@ -5,10 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,7 +161,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                     if (screen != MenuScreen.Projects && list !in THINGS_LISTS) BulkBar(model)
                     if (list in PLUS_LISTS && menu.page?.bulk == null && taskCard.open == null) {
                         PlusButton(model, t("nav.addTask"), Modifier.align(Alignment.BottomEnd).padding(16.dp).size(64.dp).testTag("list-add-task-button"),
-                            width = 56.dp, height = 56.dp, shadow = 3.dp, enabled = menu.idle) {
+                            width = 64.dp, height = 64.dp, shadow = 3.dp, enabled = menu.idle) {
                             if (list == "someday") openPlacedCapture(dockPlace(list)) else openCapture(projectId = null)
                         }
                         PlusInbox(model)
@@ -475,20 +472,17 @@ internal fun ParkedProject(model: InboxViewModel, project: JSONObject, activate:
     val id = project.getString("id")
     val revision = project.optString("projectRevision")
     val enabled = menu.idle
-    Box {
+    Box(Modifier.rowSwipe(enabled, left = false, onStop = { finished ->
+        val opened = finished && with(density) { offset.value.toDp() } > 72.dp
+        scope.launch { offset.animateTo(0f) }
+        if (opened) menu.activate(id, revision)
+    }) { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) } }) {
         if (offset.value > 0f) {
             Box(Modifier.matchParentSize().background(c.tint).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart) { Text(activate, style = rnText(14, 600), color = c.onTint) }
         }
         val title = project.getString("title")
         Row(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }.fillMaxWidth().background(c.bg).rnBorderBottom(c.border)
-            .draggable(rememberDraggableState { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) } }, Orientation.Horizontal,
-                enabled = enabled, onDragStopped = {
-                    val opened = with(density) { offset.value.toDp() } > 72.dp
-                    scope.launch { offset.animateTo(0f) }
-                    if (opened) menu.activate(id, revision)
-                })
-
             .combinedClickable(enabled = failedAction == null && !busy, role = Role.Button,
                 onLongClick = moveLabel?.let { { if (enabled) menu.openProjectMove(id, revision) } }) { menu.openProjects(id) }
             .semantics {

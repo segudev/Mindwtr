@@ -39,7 +39,7 @@ Things for iPhone's calm hierarchy, density and gestures, combined with full GTD
 
 - Name: Mindwtr. Tagline: "Get everything out of your head." App icon: `apps/desktop/src-tauri/icons/icon.png`.
 - Things for iPhone is the binding reference for hierarchy, density, navigation and gestures. Mindwtr's GTD model and views are kept.
-- The fork's sleek system is the binding reference for colors, type, corners and the dock. There is no third reference.
+- The fork's sleek system is the binding reference for colors, type, corners and the sidebar. There is no third reference.
 
 ## Evidence on Hand
 

@@ -77,7 +77,7 @@ val LABEL_KEYS = listOf(
     "search.showingFirst", "search.hiddenCompletedMatches", "search.noResults", "search.resultTask", "search.resultProject",
     "search.inProjectSuffix", "review.markDone",
 
-    "inbox.processButton", "projects.allAreas", "common.loading", "taskEdit.projectLabel", "task.aria.action",
+    "inbox.processButton", "projects.allAreas", "common.loading", "taskEdit.projectLabel",
 
     "settings.syncBadgeSyncing", "settings.syncBadgeHealthy", "settings.syncBadgeWarning",
     "waiting.title", "someday.title", "nav.reference", "nav.history", "taskEdit.moreOptions", "common.search",
@@ -154,29 +154,27 @@ object Labels {
 
 fun t(name: String): String = Labels[name]
 
-data class TrayAction(val id: String, val label: String, val status: String?, val focused: Boolean)
+data class SwipeAction(val id: String, val label: String, val status: String?, val focused: Boolean)
 
-data class Tray(val swipeRight: List<TrayAction>, val swipeLeft: List<TrayAction>)
+data class SwipePair(val right: SwipeAction, val left: SwipeAction)
 
-object SwipeTrays {
-    private var trays by mutableStateOf<Map<String, Tray>>(emptyMap())
+object RowSwipes {
+    private var swipes by mutableStateOf<Map<String, SwipePair>>(emptyMap())
 
-    fun load(reply: JSONObject) { trays = parse(reply) }
+    fun load(reply: JSONObject) { swipes = parse(reply) }
 
-    internal fun parse(reply: JSONObject): Map<String, Tray> {
-        val all = reply.getJSONObject("trays")
-        fun side(tray: JSONObject, name: String) = tray.getJSONArray(name).let { list ->
-            List(list.length()) { list.getJSONObject(it) }.map { action ->
-                TrayAction(action.getString("id"), action.getString("label"), action.optString("status").ifEmpty { null }, action.optBoolean("focused"))
-            }
+    internal fun parse(reply: JSONObject): Map<String, SwipePair> {
+        val all = reply.getJSONObject("swipes")
+        fun side(pair: JSONObject, name: String) = pair.getJSONObject(name).let { action ->
+            SwipeAction(action.getString("id"), action.getString("label"), action.optString("status").ifEmpty { null }, action.optBoolean("focused"))
         }
-        return all.keys().asSequence().associateWith { key -> all.getJSONObject(key).let { Tray(side(it, "swipeRight"), side(it, "swipeLeft")) } }
+        return all.keys().asSequence().associateWith { key -> all.getJSONObject(key).let { SwipePair(side(it, "swipeRight"), side(it, "swipeLeft")) } }
     }
 
-    fun of(status: String, focused: Boolean): Tray? = trays[if (focused) "$status:focused" else status]
+    fun of(status: String, focused: Boolean): SwipePair? = swipes[if (focused) "$status:focused" else status]
 }
 
 fun loadLabels(runtime: CoreHost) {
     Labels.load(runtime.strings(LABEL_KEYS))
-    runCatching { SwipeTrays.load(runtime.swipeTrays()) }.onFailure { Log.w(CoreHost.TAG, "Native Android swipe trays not read ${failureForLog(it)}") }
+    runCatching { RowSwipes.load(runtime.rowSwipes()) }.onFailure { Log.w(CoreHost.TAG, "Native Android row swipes not read ${failureForLog(it)}") }
 }

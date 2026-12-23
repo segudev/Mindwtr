@@ -118,6 +118,7 @@ private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.m
     // The shared tab header: title with the tool capsule (Search last), then this tab's own controls on the line below.
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SidebarButton(model)
             Text(view.getString("title"), style = pageTitleStyle, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
             ToolCapsule {
                 HeaderButton(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), false, null, idle) { openMindSweep() }

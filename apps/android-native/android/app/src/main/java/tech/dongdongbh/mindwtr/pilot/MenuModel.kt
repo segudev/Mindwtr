@@ -210,6 +210,9 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private val main = Handler(Looper.getMainLooper())
 
 
+    /** Whether the sidebar is out. */
+    var sheet by mutableStateOf(saved.get<Boolean>("menuSheet") == true); private set
+
     var more by mutableStateOf<MenuPage?>(null); private set
 
     var quickAccess by mutableStateOf(saved.get<String>("quickAccess")); private set
@@ -367,6 +370,18 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
+    fun toggleSheet() = if (sheet) closeSheet() else openSheet()
+
+    fun openSheet() {
+        sheet = true
+        saved["menuSheet"] = true
+    }
+
+    fun closeSheet() {
+        sheet = false
+        saved["menuSheet"] = false
+    }
+
     fun openArea(id: String) {
         saved["areaFrom"] = MenuScreen.Projects.name.takeIf { screen == MenuScreen.Projects }
         editOwn("area") { put("id", id); remove("bulk") }
@@ -396,6 +411,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     fun returnTo(back: ProjectReturn) {
+        closeSheet()
         if (screen != back.menu) leave(back.menu)
         shell.show(back.tab)
         if (back.menu != null) reload()
@@ -422,6 +438,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
     private fun open(target: MenuScreen, tab: String? = null) {
+        closeSheet()
         shell.closeRowChecklists()
 
         if (target == MenuScreen.Review) editOwn("review") { remove("expandedAreaIds"); remove("expandedProjectIds"); remove("selected") }
@@ -476,10 +493,12 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     fun toTabs() {
+        closeSheet()
         if (screen != null) leave(null)
     }
 
     private fun leave(back: MenuScreen?) {
+        closeSheet()
         shell.closeRowChecklists()
         if (leavesSavedContexts(screen, back, own("contexts"))) keepContextsSavedFilter(null)
         if (screen == MenuScreen.Projects) shell.closeProject()
@@ -704,7 +723,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     fun refresh(done: () -> Unit = {}) {
-        if (shell.screen == Screen.Home && screen == null) return readMore(done)
+        if (sheet) readMore()
 
         val list = list ?: return done()
         if (list == "calendar") return calendar.refresh().also { done() }
