@@ -180,13 +180,10 @@ fun TaskRowItem(
     }
     val boxed = selecting || done || cancelled != null || (completable && task.status != "reference")
     val restore = trayActions.firstOrNull { it.id == "restore" }
-    val tick: (() -> Unit)? = when {
-        selecting || ticked == false -> null
-        ticked == true -> { { uncomplete(task.id) } }
-        done || cancelled != null -> restore?.let { { runTray(it) } }
-        canTick -> finish
-        else -> null
-    }
+    val tick = rowTick(selecting, ticked, done || cancelled != null,
+        complete = if (canTick) RowTick(t("review.markDone"), finish) else null,
+        undo = RowTick(t("common.undo")) { uncomplete(task.id) },
+        restore = restore?.let { RowTick(it.label) { runTray(it) } })
     val lead = with(LocalDensity.current) { ((ROW_HEIGHT - taskTitleStyle.lineHeight.toDp()) / 2).coerceAtLeast(4.dp) }
     val faded = rememberProgress(done && !theme.isEink)
     SwipeTray(tray, enabled = trayActions.isNotEmpty(), isEnabled = trayEnabled, run = runTray, onLongDone = onLongDone) {
@@ -262,15 +259,24 @@ private fun TitleGlyph(icon: ImageVector) =
     Icon(icon, null, tint = LocalTheme.current.colors.secondaryText, modifier = Modifier.padding(start = 6.dp).size(13.dp))
 
 
+internal class RowTick(val label: String, val onClick: () -> Unit)
+
+internal fun rowTick(selecting: Boolean, ticked: Boolean?, closed: Boolean, complete: RowTick?, undo: RowTick, restore: RowTick?): RowTick? = when {
+    selecting || ticked == false -> null
+    ticked == true -> undo
+    closed -> restore
+    else -> complete
+}
+
 @Composable
-internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: (() -> Unit)?) {
+internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: RowTick?) {
     val theme = LocalTheme.current
     val c = theme.colors
     val progress = rememberProgress(on, Motion.SLOW)
     val line = if (theme.isEink) c.text else c.secondaryText.copy(alpha = 0.78f)
     val ink = theme.onActionSurface(c.tint)
-    val label = t("review.markDone") + ", " + title
-    val target = if (selecting) Modifier else Modifier.clip(CircleShape).clickable(enabled = tick != null, role = Role.Checkbox) { tick?.invoke() }
+    val label = if (tick == null) title else "${tick.label}, $title"
+    val target = if (selecting) Modifier else Modifier.clip(CircleShape).clickable(enabled = tick != null, role = Role.Checkbox) { tick?.onClick?.invoke() }
         .semantics {
             contentDescription = label
             if (cancelled != null) stateDescription = cancelled else toggleableState = ToggleableState(on)

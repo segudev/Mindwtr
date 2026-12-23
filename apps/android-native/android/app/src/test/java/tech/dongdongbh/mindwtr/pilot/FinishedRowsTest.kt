@@ -24,6 +24,26 @@ class FinishedRowsTest {
 
     private fun fire() { timers.toList().also { timers.clear() }.forEach { it() } }
 
+    @Test fun tappingDuringCompletionReopensThePendingWriteInsteadOfRestoringToInbox() {
+        val task = row("b")
+        var restored = false
+        fun tap(closed: Boolean, selecting: Boolean = false) = rowTick(selecting, finished.ticked(task), closed,
+            complete = RowTick("complete") { finished.begin(task.id, task.taskRevision) },
+            undo = RowTick("undo") { finished.reopen(task.id) },
+            restore = RowTick("restore") { restored = true })
+        assertNull(tap(closed = false, selecting = true))
+        tap(closed = false)!!.onClick()
+        assertTrue(finished.wanted(task.id))
+        tap(closed = true)!!.onClick()
+        assertFalse(finished.wanted(task.id))
+        assertFalse(restored)
+        assertNull(tap(closed = true))
+        finished.reopened(task.id)
+        fire()
+        tap(closed = true)!!.onClick()
+        assertTrue(restored)
+    }
+
     @Test fun aCompletionIsWrittenOnce() {
         assertTrue(finished.begin("b", "1"))
         assertFalse(finished.begin("b", "1"))
