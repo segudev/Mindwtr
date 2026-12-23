@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { createTaskCancellationUndo, undoTaskCompletion, type Task } from '@mindwtr/core';
+import { createTaskCancellationUndo, taskRevisionOf, undoTaskCompletion, type Task } from '@mindwtr/core';
 import { reportError } from '../../lib/report-error';
 import { getTaskCompletionLingerMs } from '../../lib/task-completion-linger';
 
@@ -95,42 +95,51 @@ export function useCardMotion(rootRef: RefObject<HTMLElement | null>, enabled: b
 const isFinished = (task: Task) => task.status === 'done' || task.status === 'archived';
 
 export function useLingeringTasks(tasks: Task[], listKey: string) {
-    const [state, setState] = useState({ tasks, listKey, before: new Map<string, Task>() });
+    const [state, setState] = useState({ tasks, listKey, pending: new Map<string, { before: Task; expected: Task }>() });
     let current = state;
     if (state.tasks !== tasks || state.listKey !== listKey) {
-        const before = new Map(state.listKey === listKey ? state.before : []);
-        const previous = new Map(state.tasks.map(task => [task.id, task]));
-        for (const task of tasks) {
-            const old = previous.get(task.id);
-            if (!old || old === task) continue;
-            if (!isFinished(task) || task.deletedAt) before.delete(task.id);
-            else if (!isFinished(old) && state.listKey === listKey && getTaskCompletionLingerMs() > 0) before.set(task.id, old);
+        const pending = new Map<string, { before: Task; expected: Task }>();
+        if (state.listKey === listKey && getTaskCompletionLingerMs() > 0) {
+            const previous = new Map(state.tasks.map(task => [task.id, task]));
+            for (const task of tasks) {
+                if (!isFinished(task) || task.deletedAt || task.purgedAt) continue;
+                const old = previous.get(task.id);
+                const entry = state.pending.get(task.id);
+                if (old && !isFinished(old)) pending.set(task.id, { before: old, expected: task });
+                else if (entry && entry.expected.status === task.status && taskRevisionOf(entry.expected) === taskRevisionOf(task)) {
+                    pending.set(task.id, entry);
+                }
+            }
         }
-        current = { tasks, listKey, before };
+        current = { tasks, listKey, pending };
         setState(current);
     }
-    const { before } = current;
-    const finished = [...before.keys()].join();
+    const { pending } = current;
+    const finished = [...pending.keys()].join();
     useEffect(() => {
         if (!finished) return;
         const timer = window.setTimeout(
-            () => setState(value => ({ ...value, before: new Map() })), getTaskCompletionLingerMs(),
+            () => setState(value => ({ ...value, pending: new Map() })), getTaskCompletionLingerMs(),
         );
         return () => window.clearTimeout(timer);
     }, [finished]);
-    const shown = useMemo(() => before.size ? tasks.map(task => before.get(task.id) ?? task) : tasks, [before, tasks]);
+    const shown = useMemo(() => pending.size ? tasks.map(task => pending.get(task.id)?.before ?? task) : tasks, [pending, tasks]);
     return {
         shown,
-        live: (task: Task) => before.get(task.id) === task ? tasks.find(({ id }) => id === task.id) ?? task : task,
+        live: (task: Task) => {
+            const entry = pending.get(task.id);
+            return entry?.before === task ? entry.expected : task;
+        },
         undo: (id: string) => {
-            const task = before.get(id);
-            const expected = task && tasks.find(item => item.id === id);
-            if (task && expected?.cancelledAt) {
+            const entry = pending.get(id);
+            if (!entry) return undefined;
+            const { before: task, expected } = entry;
+            if (expected.cancelledAt) {
                 const restore = createTaskCancellationUndo(task, expected.cancelledAt);
                 return () => void restore().catch(error => reportError('Failed to undo cancellation', error));
             }
-            return task && (() => void undoTaskCompletion(id, task.status, task.isFocusedToday === true, { expected })
-                .catch(error => reportError('Failed to undo task completion', error)));
+            return () => void undoTaskCompletion(id, task.status, task.isFocusedToday === true, { expected })
+                .catch(error => reportError('Failed to undo task completion', error));
         },
     };
 }
