@@ -203,7 +203,7 @@ describe('a drop between rows with a hidden one before them', () => {
     });
 });
 
-it('moves a Later task to a heading that has no Later task', async () => {
+it.each([['section:b', 'b'], ['main', undefined]] as const)('moves the last Later task to empty %s', async (group, sectionId) => {
     const [tomorrow] = getThingsUpcomingDays(new Date());
     const { host } = await launch(library({
         projects: [project('p', 0)],
@@ -212,8 +212,9 @@ it('moves a Later task to a heading that has no Later task', async () => {
     }));
     const page = unwrap(host.getProjectDetailFilterView({ projectId: 'p', offset: 0, limit: 20, filters: {}, showCompleted: false, showLater: true, collapsedSectionIds: [] }));
     expect(JSON.stringify(page.items)).not.toContain('"later-section","id":"b"');
-    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), list: 'later:p', revision: page.revision, ids: ['later'], group: 'section:b', position: 'start' }));
-    expect(read('later')).toMatchObject({ sectionId: 'b', startTime: tomorrow });
+    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), list: 'later:p', revision: page.revision, ids: ['later'], group, position: 'start' }));
+    expect(read('later').sectionId).toBe(sectionId);
+    expect(read('later')).toMatchObject({ projectId: 'p', startTime: tomorrow });
 });
 
 it('leaves archived projects alone when a move renumbers the others', async () => {

@@ -330,7 +330,7 @@ export function createListDrops(deps: {
             const all = new Map([...groupProjectTasksBySection(sortProjectTasksByOrder(unfinished), sections)]
                 .map(([id, tasks]) => [id === null ? 'main' : `section:${id}`, tasks.map(task => task.id)]));
             const current: [string, string?][] = [['main']];
-            const later: [string, string?][] = sections.map(section => [`section:${section.id}`]);
+            const later: [string, string?][] = [['main'], ...sections.map((section): [string] => [`section:${section.id}`])];
             const headings: string[] = [];
             let into: [string, string?][] | null = current;
             for (const item of items) {
