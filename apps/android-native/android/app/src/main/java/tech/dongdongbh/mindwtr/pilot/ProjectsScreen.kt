@@ -418,7 +418,7 @@ private fun ProjectRowItem(model: InboxViewModel, row: ProjectRow, order: List<S
                 Text(row.title, style = rnText(16, 500), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false))
                 if (row.pinned) Icon(remember { projectIcon("pinned") }, t("nav.pinnedProjects"), tint = accent, modifier = Modifier.size(15.dp))
-                DeadlineFlag(row.deadline)
+                DeadlineMark(row.deadline)
             }
             if (row.nextActionTitle != null) {
                 Text("↳ ${row.nextActionTitle}", style = rnText(12, 400), color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)

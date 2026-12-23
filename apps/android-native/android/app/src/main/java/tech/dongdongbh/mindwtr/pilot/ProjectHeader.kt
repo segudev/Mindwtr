@@ -124,7 +124,7 @@ internal fun ProjectFacts(model: InboxViewModel, detail: ProjectDetail) = with(m
     FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         status?.let { TaskBadge(Lucide.CircleDot, t("projects.statusLabel"), it, c.secondaryText, editable, "project-fact-status") { picker = "status" } }
         start?.let { TaskBadge(Lucide.CalendarDays, t("things.when"), it, c.secondaryText, editable, "project-fact-start") { openDate("startDate") } }
-        due?.let { TaskBadge(Lucide.Flag, t("things.deadline"), it, c.secondaryText, editable, "project-fact-due") { openDate("dueDate") } }
+        due?.let { TaskBadge(Lucide.AlarmClock, t("things.deadline"), it, c.secondaryText, editable, "project-fact-due") { openDate("dueDate") } }
         tags?.let { TaskBadge(Lucide.Tag, t("taskEdit.tagsLabel"), it, c.secondaryText, editable, "project-fact-tags") { openTags() } }
         repeat?.let { (count, unit) ->
             TaskBadge(Lucide.Repeat, t("recurrence.afterCompletion"), "$count ${t("recurrence.${unit}Unit")}", c.secondaryText, editable, "project-fact-repeat") { picker = "repeat" }

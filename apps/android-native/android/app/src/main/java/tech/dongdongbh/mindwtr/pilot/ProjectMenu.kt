@@ -67,7 +67,7 @@ internal fun ProjectMenuSheet(model: InboxViewModel) = with(model.projectDetails
             if (archived) MenuRow(SettingsIonicons.RefreshOutline, t("projects.reactivate"), "project-reactivate-button", ready, onClick = then { lifecycle("reactivate") })
             else MenuRow(Lucide.CheckCircle2, t("projects.complete"), "project-archive-button", ready, t("projects.archiveHelp"), onClick = then { complete() })
             MenuRow(Lucide.CalendarDays, t("things.when"), "project-start-date", edit, value = date("start"), onClick = then { openDate("startDate") })
-            MenuRow(Lucide.Flag, t("things.deadline"), "project-due-date", edit, value = date("due"), onClick = then { openDate("dueDate") })
+            MenuRow(Lucide.AlarmClock, t("things.deadline"), "project-due-date", edit, value = date("due"), onClick = then { openDate("dueDate") })
             MenuRow(Lucide.Tag, t("taskEdit.tagsLabel"), "project-tags", edit, value = metadata.menuText("tagsLabel"), onClick = then { openTags() })
             MenuRow(Lucide.FolderOpen, t("things.moveArea"), "project-area", edit, value = metadata.getString("areaLabel"), onClick = then { openAreas() })
             MenuRow(Lucide.ListPlus, t("things.newHeading"), "project-new-heading", edit, onClick = then { sectionDraft = SectionDraft(null, "") })

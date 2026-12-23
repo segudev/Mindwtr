@@ -363,7 +363,7 @@ private fun MetaPartView(part: MetaPart, onClick: (() -> Unit)? = null) {
             MetaText(part.text, if (part.kind == "context") theme.context else theme.tag, 400, Modifier.weight(1f, fill = false), maxLines = 1)
             if (part.overflow > 0) MetaText("+${part.overflow}", c.secondaryText, 500, Modifier.padding(start = 4.dp))
         }
-        "due" -> MetaIcon(Lucide.Flag, part.text, color = when (part.tone) { "overdue" -> c.danger; "dueSoon" -> c.warning; else -> c.secondaryText })
+        "due" -> MetaIcon(Lucide.AlarmClock, part.text, color = when (part.tone) { "overdue" -> c.danger; "dueSoon" -> c.warning; else -> c.secondaryText })
         "start" -> MetaIcon(if (part.reminder) Lucide.Bell else Lucide.ArrowRight, part.text, weight = 400)
         "assignedTo" -> MetaIcon(Lucide.UserRound, part.text, color = c.text, weight = 600)
         "recurrence" -> MetaIcon(Lucide.Repeat, part.text)

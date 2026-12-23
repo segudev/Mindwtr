@@ -1697,7 +1697,7 @@ internal fun TaskBadges(start: String?, due: String?, status: String, project: S
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         badge("schedule", when {
             start == t("things.evening") -> Lucide.Moon
-            start == null && due != null -> Lucide.Flag
+            start == null && due != null -> Lucide.AlarmClock
             else -> Lucide.CalendarDays
         }, t("calendar.date"), date)
         badge("status", STATUS_ICONS[status] ?: Lucide.CircleDot, t("taskEdit.statusLabel"), t("status.$status"))

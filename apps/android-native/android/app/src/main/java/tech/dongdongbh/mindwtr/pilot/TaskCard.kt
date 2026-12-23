@@ -230,7 +230,7 @@ private fun TaskCardValues(model: InboxViewModel, editor: TaskEditor, locked: Bo
         if (start != null || someday) TaskBadge(if (start?.evening == true) Lucide.Moon else Lucide.CalendarDays, t("things.when"),
             if (someday) t("things.someday") else start?.summary.orEmpty(), if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-when") { open("schedule") }
         if (tags.isNotEmpty()) TaskBadge(Lucide.Tag, t("taskEdit.tagsLabel"), tags, c.tint, !locked, "task-card-tags") { open("sheet:tags") }
-        if (due != null) TaskBadge(Lucide.Flag, t("things.deadline"), due.summary, if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-deadline") { open("sheet:dueDate") }
+        if (due != null) TaskBadge(Lucide.AlarmClock, t("things.deadline"), due.summary, if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-deadline") { open("sheet:dueDate") }
         if (destination != null) TaskBadge(Lucide.Folder, t("task.destination"), destination, c.tint, !locked, "task-card-destination") { open("destination") }
     }
 }
@@ -245,7 +245,7 @@ private fun TaskCardTools(editor: TaskEditor, listed: Boolean, locked: Boolean, 
         if (dates.getValue("startTime").value.isBlank() && editor.text("status") != "someday") CardTool(Lucide.CalendarDays, t("things.when"), !locked) { open("schedule") }
         if (cardTags(editor).isEmpty()) CardTool(Lucide.Tag, t("taskEdit.tagsLabel"), !locked) { open("sheet:tags") }
         if (!listed) CardTool(Lucide.ListChecks, t("taskEdit.checklist"), !locked, addList)
-        if (dates.getValue("dueDate").value.isBlank()) CardTool(Lucide.Flag, t("things.deadline"), !locked) { open("sheet:dueDate") }
+        if (dates.getValue("dueDate").value.isBlank()) CardTool(Lucide.AlarmClock, t("things.deadline"), !locked) { open("sheet:dueDate") }
         CardTool(Lucide.MoreHorizontal, t("taskEdit.moreOptions"), !locked, more)
     }
 }

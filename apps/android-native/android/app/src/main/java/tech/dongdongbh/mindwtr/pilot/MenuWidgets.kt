@@ -279,7 +279,7 @@ class Choice(val label: String, val selected: Boolean, val icon: ImageVector? = 
 
 // One glyph per sort and group value, shared by every picker so the same option always looks the same.
 internal fun sortIcon(value: String?): ImageVector = when (value) {
-    "due" -> Lucide.CalendarClock
+    "due" -> Lucide.AlarmClock
     "start" -> Lucide.Calendar
     "review" -> Lucide.ClipboardCheck
     "priority" -> Lucide.Flag

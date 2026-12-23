@@ -46,12 +46,12 @@ internal fun ProjectRow.spokenState(): String? =
     listOfNotNull(progressLabel, deadline?.let { "${t("taskEdit.dueDateLabel")}: ${it.exactLabel}" }).joinToString(", ").ifEmpty { null }
 
 @Composable
-internal fun DeadlineFlag(deadline: ProjectDeadline?) {
+internal fun DeadlineMark(deadline: ProjectDeadline?) {
     if (deadline == null) return
     val c = LocalTheme.current.colors
     val color = if (deadline.urgent) c.danger else c.secondaryText
     Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(Lucide.Flag, null, tint = color, modifier = Modifier.size(12.dp))
+        Icon(Lucide.AlarmClock, null, tint = color, modifier = Modifier.size(12.dp))
         Text(deadline.label, style = rnText(12, 500), color = color, maxLines = 1)
     }
 }
@@ -68,7 +68,7 @@ internal fun ProjectLine(row: ProjectRow, enabled: Boolean, open: () -> Unit) {
         ProjectPie(row, 20.dp)
         ItemIcon(row.icon, theme.identityColorOrNull(row.color) ?: c.secondaryText, 18.dp)
         Text(row.title, style = rnText(16, 450, 22), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        DeadlineFlag(row.deadline)
+        DeadlineMark(row.deadline)
         if (row.activeTaskCount > 0) Text("${row.activeTaskCount}", style = rnText(14, 500), color = c.secondaryText,
             modifier = Modifier.semantics { contentDescription = count })
     }
