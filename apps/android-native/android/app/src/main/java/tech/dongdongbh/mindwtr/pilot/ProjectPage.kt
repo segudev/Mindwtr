@@ -139,8 +139,8 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
                 DragList(model, source, entries, Modifier.fillMaxSize().cardList(model),
                     PaddingValues(start = side, end = side, top = 4.dp, bottom = 88.dp + bulkRoom(model)), listState, before = {
                     openProjectId?.let { id ->
-                        item(key = "project-title") { ProjectTitle(model, id, detail) }
-                        item(key = "project-notes") { ProjectNotes(model, id, detail?.readOnly != false) }
+                        item(key = "project-title") { OwnFieldScroll { ProjectTitle(model, id, detail) } }
+                        item(key = "project-notes") { OwnFieldScroll { ProjectNotes(model, id, detail?.readOnly != false) } }
                         if (detail != null) item(key = "project-facts") { ProjectFacts(model, detail) }
                     }
                 }, after = {

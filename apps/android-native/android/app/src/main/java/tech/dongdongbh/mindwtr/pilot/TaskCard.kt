@@ -151,7 +151,7 @@ private fun OpenTaskCard(model: InboxViewModel, task: TaskRow, inboxRow: Boolean
             clipRect(bottom = height) { this@drawWithContent.drawContent() }
         }
         .testTag("task-card")) {
-        TaskCardContent(model, task, editor, inboxRow, showing, title, Modifier.graphicsLayer { alpha = progress() })
+        OwnFieldScroll { TaskCardContent(model, task, editor, inboxRow, showing, title, Modifier.graphicsLayer { alpha = progress() }) }
     }
 }
 
@@ -306,6 +306,16 @@ internal fun TaskCardInsets(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
+
+// A text field scrolls its own text by the same spec as the list. Only the list sits under the dock, so a field
+// that also took the dock off its height would ask the list to scroll a cursor that is already on screen.
+@OptIn(ExperimentalFoundationApi::class)
+private val fieldScroll = object : BringIntoViewSpec {}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun OwnFieldScroll(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalBringIntoViewSpec provides fieldScroll, content = content)
 
 
 internal fun Modifier.cardList(model: InboxViewModel): Modifier = composed {
