@@ -1,3 +1,4 @@
+import { endOfDay, startOfDay, subMilliseconds } from 'date-fns';
 import type { DateFormatter } from './date';
 import { safeParseDate } from './date';
 import { tFallback } from './i18n';
@@ -160,27 +161,51 @@ const repeatsOnFixedSchedule = (task: Task): boolean => (
     typeof task.recurrence !== 'object' || task.recurrence.strategy !== 'fluid'
 );
 
+function occurrenceKey(task: Task): string {
+    const series = typeof task.recurrence === 'object' && task.recurrence.seriesId?.trim();
+    const source = isProjectedRecurringTask(task) ? task.sourceTaskId : task.id;
+    return `${series || source}:${getThingsDay(task.dueDate ?? task.startTime)}`;
+}
+
 export function getThingsRepeatProjections(
     tasks: readonly Task[],
     context: ThingsListContext,
+    list: 'today' | 'upcoming' = 'upcoming',
 ): ProjectedRecurringTask[] {
     const { now, today } = context;
-    const days = getThingsUpcomingDays(now);
+    const days = list === 'today' ? [today] : getThingsUpcomingDays(now);
     const lastDay = days[days.length - 1]!;
     const range = {
         startIso: days[0]!,
-        endIso: getThingsDay(new Date(now.getFullYear(), now.getMonth() + PROJECTION_HORIZON_MONTHS, now.getDate())),
+        endIso: list === 'today' ? endOfDay(now).toISOString()
+            : getThingsDay(new Date(now.getFullYear(), now.getMonth() + PROJECTION_HORIZON_MONTHS, now.getDate())),
     };
-    return tasks
-        .filter((task) => Boolean(task.recurrence) && repeatsOnFixedSchedule(task))
-        .flatMap((task) => (
-            expandCalendarRecurringTasksInRange({ ...task, showFutureRecurrence: true }, range, now.toISOString(), days.length + 1)
-                .filter(isProjectedRecurringTask)
-                .filter((occurrence) => isTaskInThingsList(
-                    { ...occurrence, startTime: getThingsUpcomingDay(occurrence, today), dueDate: undefined }, 'upcoming', context,
-                ))
-                .filter((occurrence, index) => index === 0 || getThingsUpcomingDay(occurrence, today)! <= lastDay)
-        ));
+    const projectedAt = (list === 'today' ? subMilliseconds(startOfDay(now), 1) : now).toISOString();
+    const recurring = tasks.filter(task => task.recurrence && !task.deletedAt && !task.purgedAt);
+    const seen = new Set(recurring.map(occurrenceKey));
+    const projections: ProjectedRecurringTask[] = [];
+    for (const task of recurring) {
+        if (!repeatsOnFixedSchedule(task)) continue;
+        if (list === 'today' && (!task.startTime && !task.dueDate || !isTaskInThingsList(task, 'today', context))) continue;
+        const occurrences = expandCalendarRecurringTasksInRange(
+            { ...task, showFutureRecurrence: true }, range, projectedAt, list === 'today' ? 1 : days.length + 1,
+        );
+        let first = true;
+        for (const occurrence of occurrences) {
+            if (!isProjectedRecurringTask(occurrence)) continue;
+            if (list === 'upcoming') {
+                const day = getThingsUpcomingDay(occurrence, today);
+                if (!day || !isTaskInThingsList({ ...occurrence, startTime: day, dueDate: undefined }, list, context)) continue;
+                if (!first && day > lastDay) break;
+                first = false;
+            } else if (!isTaskInThingsList(occurrence, list, context)) continue;
+            const key = occurrenceKey(occurrence);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            projections.push(occurrence);
+        }
+    }
+    return projections;
 }
 
 function groupToday(tasks: readonly Task[], input: ThingsListInput, today: string): ThingsGroup[] {
@@ -300,7 +325,10 @@ export function buildThingsListContent(input: ThingsListInput): ThingsListConten
         }
         return { ...listed, groups: visibleGroups, laterCount: later.size, completedCount: completed.length };
     }
-    if (input.list === 'today') return { ...listed, groups: withContent(groupToday(members, input, context.today)) };
+    if (input.list === 'today') {
+        const projections = getThingsRepeatProjections(input.tasks, context, 'today').filter(matchesTag);
+        return { ...listed, groups: withContent(groupToday([...members, ...projections], input, context.today)) };
+    }
     if (input.list === 'upcoming') return { ...listed, groups: groupUpcoming(members, input, context) };
     if (input.list === 'logbook') return { ...listed, groups: groupLogbook(members) };
     if (input.list === 'anytime' || input.list === 'someday') {

@@ -288,6 +288,25 @@ describe('groups', () => {
 });
 
 describe('repeat projections', () => {
+    it('shows each series once per scheduled day, preferring saved occurrences', () => {
+        const daily = (id: string, startTime: string, seriesId = id) => task(id, {
+            startTime, recurrence: { rule: 'daily', strategy: 'strict', seriesId }, tags: ['#work'],
+        });
+        const tasks = [
+            daily('source', '2026-10-20'), daily('saved', '2026-10-22', 'source'),
+            task('deadline', { dueDate: '2026-10-20', recurrence: 'daily', tags: ['#work'] }),
+            task('fluid', { startTime: '2026-10-20', recurrence: { rule: 'daily', strategy: 'fluid' }, tags: ['#work'] }),
+            task('other', { startTime: '2026-10-20', recurrence: 'daily' }),
+        ];
+        const rows = (list: ThingsList) => buildThingsListViewModel({
+            list, now, tasks, projects: [], tag: '#work', t: key => key, formatDate: createDateFormatter({}),
+        }).groups.flatMap(group => group.items);
+        expect.soft(rows('today').filter(item => item.isProjection).map(item => item.sourceTaskId).sort()).toEqual(['deadline', 'source']);
+        const upcoming = rows('upcoming').filter(item => item.startDay);
+        expect(upcoming.map(item => item.startDay)).toEqual(getThingsUpcomingDays(now));
+        expect(upcoming[0]).toMatchObject({ id: 'saved', isProjection: false });
+    });
+
     it('shows bounded read-only copies for fixed schedules only', () => {
         const repeating = (id: string, fields: Partial<Task>) => task(id, { startTime: '2026-10-21', ...fields });
         const tasks = [

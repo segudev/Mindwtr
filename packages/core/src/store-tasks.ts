@@ -55,7 +55,7 @@ import {
 } from './task-status';
 import { beginNotifyProfile, endNotifyProfile, type NotifyProfile } from './store-notify-profiler';
 import { generateUUID as uuidv4 } from './uuid';
-import { buildNextRecurringTask, canSkipRecurringTaskOccurrence, createNextRecurringTask,
+import { buildNextRecurringTask, canSkipRecurringTaskOccurrence, createNextRecurringTask, isProjectedRecurringTask,
     normalizeRecurrenceForLoad, type RecurrenceProjection } from './recurrence';
 import { normalizeFocusTaskLimit } from './focus-utils';
 import { buildThingsListContent } from './things-lists-model';
@@ -2218,7 +2218,7 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         if (orderedIds.length === 0) return actionOk();
         const { _allTasks: tasks, _allProjects: projects } = get();
         const current = buildThingsListContent({ list: 'today', now: new Date(), tasks, projects }).groups
-            .flatMap((group) => group.tasks.map((task) => task.id));
+            .flatMap((group) => group.tasks.filter(task => !isProjectedRecurringTask(task)).map(task => task.id));
         return saveFocusOrder({ set, debouncedSave }, current, orderedIds);
     },
 
