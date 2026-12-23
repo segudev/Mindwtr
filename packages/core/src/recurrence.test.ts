@@ -877,7 +877,7 @@ describe('recurrence', () => {
         expect(loaded?.rrule).toBe(rrule);
         expect(normalizeRecurrenceForLoad(JSON.parse(JSON.stringify(loaded)))).toEqual(loaded);
         expect(formatRecurrenceLabel({ recurrence: loaded, t }))
-            .toBe('Monthly · The Last Weekday (Mon–Fri)');
+            .toBe('Monthly, The Last Weekday (Mon–Fri)');
     });
 
     it.each([

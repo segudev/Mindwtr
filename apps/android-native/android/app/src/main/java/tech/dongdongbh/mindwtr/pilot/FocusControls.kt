@@ -299,7 +299,7 @@ fun FocusReorder(model: InboxViewModel, screen: JSONObject, modifier: Modifier) 
     Column(modifier.background(c.bg)) {
         Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(screen.getString("title").uppercase(), style = rnText(13, 700, letterSpacing = 1f), color = c.text, maxLines = 1,
+            Text(screen.getString("title"), style = rnText(16, 600), color = c.text, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
             val done = screen.getString("doneLabel")
             Box(Modifier.heightIn(min = 40.dp).clip(Corners.floatingShape).background(theme.filledBg).rnBorder(1.dp, theme.filledBg, Corners.floatingShape)

@@ -512,8 +512,8 @@ private fun RowScope.TabItem(model: InboxViewModel, tab: Screen, icon: ImageVect
         dropped.weight(1f).fillMaxHeight().background(if (target) c.tint else Color.Transparent, Corners.controlShape).rnTabPress(active) { menu.closeSheet(); show(tab) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(if (active) 26.dp else 24.dp).fade(if (active) 1f else RN_TAB_ICON_IDLE))
-        Text(t(label), style = rnText(10, if (active) 700 else 600, 12), color = color, maxLines = 1,
+        Icon(icon, null, tint = color, modifier = Modifier.size(24.dp).fade(if (active) 1f else RN_TAB_ICON_IDLE))
+        Text(t(label), style = rnText(10, 600, 12), color = color, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }
@@ -574,7 +574,7 @@ fun EmptyState(message: String, hint: String?, action: String? = null, onAction:
 @Composable
 fun SectionTitle(title: String, count: Int?, modifier: Modifier = Modifier, note: String? = null, trailing: @Composable () -> Unit = {}) {
     val c = LocalTheme.current.colors
-    val spoken = listOfNotNull(title, note, count?.toString()).joinToString(" · ")
+    val spoken = listOfNotNull(title, note, count?.toString()).joinToString(", ")
     Row(modifier.clearAndSetSemantics { text = AnnotatedString(spoken); heading() }, verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = sectionLabelStyle, color = c.secondaryText, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

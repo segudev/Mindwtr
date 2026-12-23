@@ -74,7 +74,7 @@ val LABEL_KEYS = listOf(
     "agenda.collapseOtherSections", "agenda.expandOtherSections", "status.active", "status.archived",
 
     "search.title", "search.placeholder", "filters.label", "search.saveSearch", "search.saveSearchPrompt", "search.helpOperators",
-    "search.showingFirst", "search.hiddenCompletedMatches", "search.noResults", "search.resultTask", "search.resultProject",
+    "search.showingFirst", "search.hiddenCompletedMatches", "search.noResults",
     "search.inProjectSuffix", "review.markDone",
 
     "inbox.processButton", "projects.allAreas", "common.loading", "taskEdit.projectLabel",
@@ -100,8 +100,8 @@ val LABEL_KEYS = listOf(
     "share.unavailable", 
 
     "projects.calendarTitle", "projects.calendarLink", "projects.calendarReplace", "projects.calendarUnlink", "projects.calendarScheduled",
-    "projects.calendarElapsed", "projects.calendarUnavailable", "projects.calendarLastKnown", "projects.calendarHelp", "projects.calendarWindow",
-    "settings.deviceCalendars", "settings.calendarMobile.failedToLoadEvents",
+    "projects.calendarElapsed", "projects.calendarUnavailable", "projects.calendarLastKnown", "projects.calendarWindow",
+    "settings.calendarMobile.failedToLoadEvents",
     "projects.calendarEmpty", "projects.calendarLoadFailed", "projects.calendarSaveFailed", "projects.calendarLimit",
     "projects.statusLabel", "projects.projectTypeLabel", "projects.projectTypeHelpLabel", "projects.projectTypeHelpText", "projects.sequentialScope",
     "projects.sequentialAcrossSections", "projects.sequentialWithinSections", "projects.sequentialScopeHelpLabel", "projects.sequentialScopeHelpText",

@@ -133,7 +133,7 @@ export function buildNotificationsSettingsModel(input: NotificationsSettingsInpu
         const value = typeof raw === 'string' && NOTIFICATIONS_TIME_PATTERN.test(raw) ? raw : '';
         const offLabel = t('settings.dateOnlyReminderOff');
         return { ...time(type, t(label), value, disabled), offLabel,
-            description: `${value || offLabel} · ${t('settings.dateOnlyRemindersDesc')}` };
+            description: `${value || offLabel}. ${t('settings.dateOnlyRemindersDesc')}` };
     };
     return {
         title: t('settings.notifications'),
@@ -147,7 +147,7 @@ export function buildNotificationsSettingsModel(input: NotificationsSettingsInpu
             dateOnlyDueTime: dateOnly('dateOnlyDueReminderTime', 'settings.dateOnlyDueReminders', !dueDateNotificationsEnabled),
             taskDefault: {
                 label: t('settings.taskReminderDefault'),
-                description: `${t(settings.taskReminderDefault === 'skip' ? 'settings.taskReminderDefaultSkip' : 'settings.taskReminderDefaultSend')} · ${t('settings.taskReminderDefaultDesc')}`,
+                description: `${t(settings.taskReminderDefault === 'skip' ? 'settings.taskReminderDefaultSkip' : 'settings.taskReminderDefaultSend')}. ${t('settings.taskReminderDefaultDesc')}`,
                 disabled: false,
                 pickerTitle: t('settings.taskReminderDefault'),
                 options: (['send', 'skip'] as const).map((value) => ({

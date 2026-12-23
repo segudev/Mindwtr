@@ -198,7 +198,7 @@ internal fun MonthGrid(day: String?, today: String, enabled: Boolean, weekStart:
                                 Box(Modifier.clip(CircleShape).background(if (chosen) c.tint else c.cardBg)
                                     .then(if (current) Modifier.rnBorder(1.dp, c.tint, CircleShape) else Modifier)
                                     .sizeIn(minWidth = 38.dp, minHeight = 38.dp), contentAlignment = Alignment.Center) {
-                                    Text(number.toString(), style = rnText(15, if (chosen || current) 700 else 400),
+                                    Text(number.toString(), style = rnText(15, if (current) 700 else 400),
                                         color = if (chosen) c.onTint else if (current) c.tint else c.text)
                                 }
                             }

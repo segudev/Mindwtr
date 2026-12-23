@@ -58,7 +58,7 @@ internal fun TokenBrowseInlineButton(
     val colors = LocalTheme.current.colors
     Box(
         Modifier.size(48.dp).clickable(role = Role.Button, onClick = onToggle)
-            .semantics { contentDescription = "$fieldLabel · $browseLabel" }
+            .semantics { contentDescription = "$fieldLabel, $browseLabel" }
             .testTag("$scope-browse"),
         contentAlignment = Alignment.Center,
     ) {
@@ -91,7 +91,7 @@ internal fun TokenBrowsePanel(
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BasicTextField(query, onQueryChange, singleLine = true, textStyle = rnText(14, 400).copy(color = colors.text), cursorBrush = SolidColor(colors.tint),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$fieldLabel · $searchLabel" }.testTag("$scope-browse-search"),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$fieldLabel, $searchLabel" }.testTag("$scope-browse-search"),
             decorationBox = { inner ->
                 Box(Modifier.heightIn(min = 44.dp).clip(searchShape).background(colors.inputBg).rnBorder(1.dp, colors.border, searchShape)
                     .padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
@@ -142,7 +142,7 @@ internal fun TokenBrowsePicker(
         Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) {
             expanded = !expanded
             query = ""
-        }.semantics { contentDescription = "$fieldLabel · $browseLabel" }.testTag("$scope-browse").padding(horizontal = 8.dp),
+        }.semantics { contentDescription = "$fieldLabel, $browseLabel" }.testTag("$scope-browse").padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

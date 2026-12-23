@@ -202,8 +202,6 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
 
     val tintWash = colors.tint.copy(alpha = 0.08f)
 
-    val waitingStat = colors.warning
-    val somedayStat = tertiaryText
     val gray = tertiaryText
 
     val restoreAction = colors.text

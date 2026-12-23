@@ -30,12 +30,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
@@ -54,7 +50,6 @@ fun DailyReview(model: InboxViewModel) = with(model.menu) {
             Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 view?.let {
                     val step = it.getJSONObject("step")
-                    Text(it.getString("title"), style = rnText(11, 600), color = c.secondaryText, modifier = Modifier.padding(bottom = 1.dp))
                     Text(step.getString("title"), style = rnText(16, 700, 20), color = c.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() }.testTag("review-step-title"))
                     Text(step.getString("label"), style = rnText(12, 400), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp).testTag("review-step-indicator"))
@@ -103,13 +98,11 @@ private fun FooterButton(label: String, filled: Boolean, modifier: Modifier, ena
 }
 
 
-private fun LazyListScope.infoBox(count: Int, unit: String, description: String) = item(key = "info") {
+private fun LazyListScope.stepSummary(count: String?, hint: String?) = item(key = "summary") {
     val c = LocalTheme.current.colors
-    val shape = Corners.controlShape
-    Column(Modifier.padding(bottom = 14.dp).fillMaxWidth().flatCard().padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$count") }; append(" $unit") }, style = rnText(14, 700), color = c.text)
-        Text(description, style = rnText(13, 400, 18), color = c.secondaryText)
+    Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        count?.let { Text(it, style = rnText(14, 600), color = c.text) }
+        hint?.let { Text(it, style = rnText(13, 400, 18), color = c.secondaryText) }
     }
 }
 
@@ -139,16 +132,19 @@ private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage, r
         }
         return
     }
-    infoBox(content.getInt("count"), content.getString("unit"), description)
+    // Only the stars of the focus step need a hint; the other titles already say what to do.
+    val count = "${content.getInt("count")} ${content.getString("unit")}".takeIf { rows.isNotEmpty() }
+    val hint = description.takeIf { stepId == "focus" }
+    if (count != null || hint != null) stepSummary(count, hint)
     if (stepId == "today") item(key = "calendar") { TodayCalendar(menu, content.getJSONObject("calendar")) }
     content.menuText("processLabel")?.let { process ->
         item(key = "process") {
-            val theme = LocalTheme.current
-            Row(Modifier.padding(bottom = 14.dp).clip(Corners.controlShape).background(theme.filledBg).clickable(enabled = menu.idle, role = Role.Button) { model.openProcessing() }
+            val c = LocalTheme.current.colors
+            Row(Modifier.padding(bottom = 14.dp).clip(Corners.controlShape).background(c.filterBg).clickable(enabled = menu.idle, role = Role.Button) { model.openProcessing() }
                 .semantics { contentDescription = process }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Lucide.PlayFilled, null, tint = theme.filledText, modifier = Modifier.size(14.dp))
-                Text(process, style = rnText(12, 700), color = theme.filledText)
+                Icon(Lucide.PlayFilled, null, tint = c.text, modifier = Modifier.size(14.dp))
+                Text(process, style = rnText(12, 700), color = c.text)
             }
         }
     }
@@ -166,7 +162,7 @@ private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage, r
         }
     }
     content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { empty ->
-        dailyEmpty(when (stepId) { "today" -> Lucide.SparklesThin; "focus" -> Lucide.StarThin; else -> Lucide.CheckCircle2Thin }, empty)
+        dailyEmpty(if (stepId == "focus") Lucide.StarThin else Lucide.CheckCircle2Thin, empty)
     }
 }
 
@@ -209,7 +205,7 @@ private fun TodayCalendar(menu: MenuModel, calendar: JSONObject) {
         }
         if (open) for (day in calendar.menuObjects("days")) {
             Column(Modifier.fillMaxWidth().flatCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(day.getString("title").uppercase(), style = rnText(11, 700, letterSpacing = 0.4f), color = c.secondaryText)
+                SheetLabel(day.getString("title"))
                 day.menuText("notice")?.let { Text(it, style = rnText(12, 400), color = c.secondaryText) }
                 for (event in day.menuObjects("events")) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

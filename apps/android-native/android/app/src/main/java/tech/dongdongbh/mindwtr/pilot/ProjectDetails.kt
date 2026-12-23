@@ -901,8 +901,7 @@ internal fun ProjectCalendarReference(model: InboxViewModel, projectId: String, 
             val details = shown.getJSONObject("current")
             Text(t("projects.calendarScheduled"), style = rnText(12, 400), color = c.secondaryText)
             Text(details.getString("title"), style = rnText(14, 400), color = c.text, modifier = Modifier.testTag("project-calendar-title"))
-            Text("${shown.getString("currentDateLabel")} · ${reference.getString("sourceName")}", style = rnText(12, 400), color = c.secondaryText,
-                modifier = Modifier.testTag("project-calendar-date"))
+            CalendarFacts(shown.getString("currentDateLabel"), reference.getString("sourceName"), Modifier.testTag("project-calendar-date"))
             when (refreshed?.getString("status")) {
                 null -> "projects.calendarLastKnown"
                 "elapsed" -> "projects.calendarElapsed"
@@ -922,8 +921,7 @@ internal fun ProjectCalendarReference(model: InboxViewModel, projectId: String, 
 private fun CalendarPicker(model: InboxViewModel, options: JSONObject?, enabled: Boolean) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(t("projects.calendarHelp"), style = rnText(12, 400), color = c.secondaryText)
-        Text(t("projects.calendarWindow"), style = rnText(12, 400), color = c.text)
+        Text(t("projects.calendarWindow"), style = rnText(12, 400), color = c.secondaryText)
         BasicTextField(calendarQuery, ::searchCalendarReference, singleLine = true,
             textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Corners.controlShape)
@@ -936,7 +934,7 @@ private fun CalendarPicker(model: InboxViewModel, options: JSONObject?, enabled:
         when {
             calendarLoading -> t("common.loading")
             options != null && !options.getBoolean("available") && candidates.isNotEmpty() ->
-                t("settings.deviceCalendars") + " · " + t("settings.calendarMobile.failedToLoadEvents")
+                t("settings.calendarMobile.failedToLoadEvents")
             options == null || !options.getBoolean("available") -> t("projects.calendarLoadFailed")
             candidates.isEmpty() -> t(if (calendarQuery.isNotBlank()) "common.noMatches" else "projects.calendarEmpty")
             else -> null
@@ -947,10 +945,19 @@ private fun CalendarPicker(model: InboxViewModel, options: JSONObject?, enabled:
                 .clickable(enabled = enabled, role = Role.Button) { setCalendarReference(reference) }
                 .testTag("project-calendar-event-$index").padding(vertical = 12.dp)) {
                 Text(reference.getString("title"), style = rnText(14, 400), color = c.text)
-                Text("${labels.getString(index)} · ${reference.getString("sourceName")}", style = rnText(12, 400), color = c.secondaryText)
+                CalendarFacts(labels.getString(index), reference.getString("sourceName"))
             }
         }
         CalendarButton(t("common.cancel"), !model.busy, c.text, "project-calendar-cancel") { closeCalendarReference() }
+    }
+}
+
+@Composable
+private fun CalendarFacts(date: String, calendar: String, modifier: Modifier = Modifier) {
+    val color = LocalTheme.current.colors.secondaryText
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(date, style = rnText(12, 400), color = color)
+        Text(calendar, style = rnText(12, 400), color = color)
     }
 }
 

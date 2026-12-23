@@ -278,7 +278,7 @@ private fun FoldRow(entry: DetailSection, enabled: Boolean, tag: String, style: 
     val folded = entry.collapsed == true
     val state = t(if (folded) "markdown.expand" else "markdown.collapse")
     val moves = LocalDragActions.current?.moves.orEmpty()
-    val spoken = listOfNotNull(entry.title, entry.flowLabel, entry.count.toString()).joinToString(" · ")
+    val spoken = listOfNotNull(entry.title, entry.flowLabel, entry.count.toString()).joinToString(", ")
     Row(modifier.heightIn(min = 48.dp).clip(Corners.controlShape)
         .clearAndSetSemantics {
             text = AnnotatedString(spoken); heading(); role = Role.Button; stateDescription = state; testTag = tag; customActions = moves

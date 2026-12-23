@@ -112,7 +112,7 @@ export function buildTaskViewModel(input: TaskViewModelInput): TaskViewRow[] {
         return date ? input.formatDate(date) : '';
     })();
     const recurrenceValue = recurrenceLabel && previewDate
-        ? `${recurrenceLabel} · ${tFallback(t, 'recurrence.nextCalendarPreview', 'Next calendar preview')}: ${previewDate}`
+        ? `${recurrenceLabel}, ${tFallback(t, 'recurrence.nextCalendarPreview', 'Next calendar preview')}: ${previewDate}`
         : recurrenceLabel;
 
     if (title) rows.push({ type: 'title', label: t('taskEdit.titleLabel'), value: title });

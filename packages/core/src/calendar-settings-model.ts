@@ -35,7 +35,7 @@ export function describeCalendarPushTarget(calendar: CalendarPushTargetCalendar,
         : calendar.isLocalOnly
             ? tr('settings.calendarMobile.sharedLocalCalendar')
             : tr('settings.calendarMobile.sharedAccountCalendar');
-    return calendar.sourceName ? `${kind} · ${calendar.sourceName}` : kind;
+    return calendar.sourceName ? `${kind}, ${calendar.sourceName}` : kind;
 }
 
 export function buildCalendarPushTargetChoices(input: {
@@ -57,7 +57,7 @@ export function buildCalendarPushTargetChoices(input: {
     const defaultLocal: CalendarPushTargetOption = {
         id: null,
         name: tr('settings.calendarMobile.mindwtrCalendar'),
-        description: managed?.sourceName ? `${managedKind} · ${managed.sourceName}` : managedKind,
+        description: managed?.sourceName ? `${managedKind}, ${managed.sourceName}` : managedKind,
         color,
     };
     return {

@@ -146,8 +146,8 @@ private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.m
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             view.optJSONObject("process")?.let { process ->
-                val scope = if (selectedArea.isEmpty()) "" else " · " + view.getString("scopeLabel")
-                Text(process.getString("label") + scope, style = rnText(14, 600), color = c.tint, maxLines = 1,
+                val scope = if (selectedArea.isEmpty()) "" else ", " + view.getString("scopeLabel")
+                Text(process.getString("label"), style = rnText(14, 600), color = c.tint, maxLines = 1,
                     modifier = Modifier.clip(Corners.controlShape)
                         .clickable(enabled = idle, role = Role.Button) { model.openProcessing() }
                         .semantics { contentDescription = process.getString("accessibilityLabel") + scope }.padding(horizontal = 8.dp, vertical = 14.dp))
@@ -162,7 +162,7 @@ private fun InboxChoice(label: String, on: Boolean, enabled: Boolean, choose: ()
     val c = LocalTheme.current.colors
     Box(Modifier.heightIn(min = 48.dp).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = choose),
         contentAlignment = Alignment.Center) {
-        Text(label, style = rnText(14, if (on) 600 else 400), color = if (on) c.tint else c.secondaryText,
+        Text(label, style = rnText(14, 500), color = if (on) c.tint else c.secondaryText,
             modifier = Modifier.clip(Corners.controlShape).then(if (on) Modifier.background(LocalTheme.current.tintWash) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 6.dp))
     }

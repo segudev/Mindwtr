@@ -175,7 +175,7 @@ private fun MenuCard(model: InboxViewModel, rows: List<JSONObject>) = with(model
 
 @Composable
 internal fun SectionTitle(text: String, top: Int = 0, color: Color = LocalTheme.current.colors.secondaryText) =
-    Text(text.uppercase(), style = rnText(13, 600), color = color,
+    Text(text, style = sectionLabelStyle, color = color,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp, top = top.dp).semantics { heading() })
 
 
@@ -553,7 +553,7 @@ private fun ManageSettings(model: InboxViewModel, page: SettingsPage) = with(mod
         val open = section.getBoolean("open")
         val title = section.getString("title")
         Column(Modifier.padding(bottom = 16.dp)) {
-            val spoken = "$title · ${section.getInt("count")}"
+            val spoken = "$title, ${section.getInt("count")}"
             Row(Modifier.fillMaxWidth().clip(Corners.controlShape).background(c.cardBg)
                 .clearAndSetSemantics {
                     contentDescription = spoken; role = Role.Button; heading(); testTag = "manage-section-$key"
@@ -1018,7 +1018,7 @@ private fun GtdTaskEditor(model: InboxViewModel, editor: JSONObject) = with(mode
     }
     Card(top = 12) {
         val presets = editor.getJSONObject("presets")
-        Text(presets.getString("label").uppercase(), style = rnText(12, 600, letterSpacing = 0.6f), color = c.secondaryText,
+        Text(presets.getString("label"), style = sectionLabelStyle, color = c.secondaryText,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
         PresetChips(presets, model.menu.idle, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)) { gtd(it) }
         presets.menuText("custom")?.let { Text(it, style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) }
@@ -1028,7 +1028,7 @@ private fun GtdTaskEditor(model: InboxViewModel, editor: JSONObject) = with(mode
         val open = expanded.optBoolean(id)
         Card(top = 12) {
             val title = group.getString("title")
-            val spoken = "$title · ${group.getInt("count")}"
+            val spoken = "$title, ${group.getInt("count")}"
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken; role = Role.Button; heading()
                 onClick { editLocal { put("expanded", JSONObject(expanded.toString()).put(id, !open)) }; true } }
                 .clickable { editLocal { put("expanded", JSONObject(expanded.toString()).put(id, !open)) } }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1297,9 +1297,9 @@ private fun TagRuleButton(model: InboxViewModel, page: SettingsPage, row: JSONOb
     val title = if (area) row.getString("name") else source
     var show by rememberSaveable(kind, key) { mutableStateOf(false) }
     val c = LocalTheme.current.colors
-    RowButton(Lucide.Tag, "$label · $title", if (assigned.isEmpty()) c.secondaryText else c.tint, idle) { show = true }
+    RowButton(Lucide.Tag, "$label: $title", if (assigned.isEmpty()) c.secondaryText else c.tint, idle) { show = true }
     if (show) {
-        PickerDialog("$label · $title", { show = false }) {
+        PickerDialog("$label: $title", { show = false }) {
             for (choice in choices) PickerItem(choice, selected = choice in assigned) {
                 val next = when {
                     choice in assigned -> assigned - choice

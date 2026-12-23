@@ -1191,7 +1191,7 @@ private fun SmallTextButton(text: String, description: String, enabled: Boolean,
 private fun SomedaySections(model: InboxViewModel, editor: TaskEditor, locked: Boolean) = with(model) {
     val current = draftValue(editor.edited["viewSectionIds"] ?: "null").toString()
     FormGroup {
-        Text(t("viewSections.somedaySection").uppercase(), style = rnText(14, 400), color = LocalTheme.current.colors.secondaryText,
+        Text(t("viewSections.somedaySection"), style = rnText(14, 400), color = LocalTheme.current.colors.secondaryText,
             modifier = Modifier.padding(bottom = 8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (choice in editor.view.somedaySections) {

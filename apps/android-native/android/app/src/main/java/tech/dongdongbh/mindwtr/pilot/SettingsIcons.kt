@@ -18,7 +18,7 @@ object SettingsLucide {
 
 
     val byName = mapOf("Monitor" to Monitor, "ListChecks" to Lucide.ListChecks, "Layers" to Lucide.Layers, "Bell" to Bell, "RefreshCw" to RefreshCw,
-        "Database" to Database, "Settings2" to Settings2, "Info" to Info, "Sparkles" to Lucide.Sparkles, "CalendarDays" to Lucide.CalendarDays)
+        "Database" to Database, "Settings2" to Settings2, "Info" to Info, "CalendarDays" to Lucide.CalendarDays)
 }
 
 

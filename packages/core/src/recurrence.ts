@@ -636,14 +636,14 @@ export function formatRecurrenceLabel({ recurrence, t, formatDate }: FormatRecur
                     : undefined;
 
     return [
-        `${t(`recurrence.${rule}`) || rule}${strategy === 'fluid' ? ` · ${t('recurrence.afterCompletionShort')}` : ''}`,
+        `${t(`recurrence.${rule}`) || rule}${strategy === 'fluid' ? `, ${t('recurrence.afterCompletionShort')}` : ''}`,
         unitKey && interval > 1
             ? `${t('recurrence.repeatEvery')} ${interval} ${t(unitKey)}`
             : undefined,
         weekdayPosition,
         until ? `${t('recurrence.endsOnDate')} ${(formatDate ?? ((value: string) => safeFormatDate(value, 'P')))(until)}` : undefined,
         count ? formatRecurrenceCountLabel(count, completed, t) : undefined,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join(', ');
 }
 
 function getRecurrenceFieldAnchorDay(

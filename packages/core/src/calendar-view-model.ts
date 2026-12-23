@@ -37,7 +37,6 @@ import { resolveExternalCalendarColor, themeExternalCalendarDisplayColor } from 
 import { resolveI18nText, type I18nTemplateValues } from './i18n';
 import type { ExternalCalendarEvent, ExternalCalendarSubscription } from './ics';
 import { isTaskInCalendarHistoryProject } from './project-utils';
-import { formatQuickAddHelp } from './quick-add';
 import { expandCalendarRecurringTaskSetInRange, getTaskCalendarOccurrenceDate, isProjectedRecurringTask, isProjectedRecurringTaskId } from './recurrence';
 import { isTaskFinished } from './task-status';
 import { getCalendarPlanningCandidates } from './task-utils';
@@ -289,16 +288,15 @@ export const getCalendarDayNames = (dates: CalendarDates, weekStartIndex: number
 export const getCalendarWeekdayLabel = (date: Date, dates: CalendarDates): string => dates.weekdays[date.getDay()];
 
 const formatWithToday = (label: string, date: Date, now: Date, today: string): string => (
-    `${label}${isSameCalendarDate(date, now) ? ` · ${today}` : ''}`
+    `${label}${isSameCalendarDate(date, now) ? `, ${today}` : ''}`
 );
 
 export function formatCalendarSelectedDateLabels(selectedDate: Date | null, options: { dates: CalendarDates; t: Translate; now?: Date }) {
-    if (!selectedDate) return { long: '', planning: '', dayTitle: '' };
+    if (!selectedDate) return { long: '', dayTitle: '' };
     const { dates, t } = options;
     const now = options.now ?? new Date();
     return {
         long: dates.longDate(selectedDate),
-        planning: translateWith(t)('calendar.planningForDate', { date: dates.shortDate(selectedDate) }),
         dayTitle: formatWithToday(dates.dayTitle(selectedDate), selectedDate, now, t('filters.datePreset.today')),
     };
 }
@@ -373,7 +371,7 @@ export const getCalendarScreenText = (t: Translate) => {
     };
 };
 
-export const getCalendarComposerText = (t: Translate, options: { priorities: boolean; timeEstimates: boolean }) => {
+export const getCalendarComposerText = (t: Translate) => {
     const tr = translateWith(t);
     return {
         title: tr('calendar.mobile.scheduleTask'),
@@ -381,7 +379,6 @@ export const getCalendarComposerText = (t: Translate, options: { priorities: boo
         newTask: tr('calendar.mobile.newTask'),
         existingTask: tr('calendar.mobile.existingTask'),
         titlePlaceholder: t('calendar.addTask'),
-        help: formatQuickAddHelp(t('quickAdd.help'), options),
         queryPlaceholder: t('calendar.schedulePlaceholder'),
         noMatchingTasks: tr('calendar.mobile.noMatchingTasks'),
         start: tr('taskEdit.start'),
@@ -424,14 +421,14 @@ const PROJECTED_RECURRENCE_LABEL_DATE_FORMAT = 'MMM d';
 
 export const getProjectedRecurrenceDisplayLabel = (task: Task, projectedLabel: string, formatDate: DateFormatter): string => {
     const occurrenceDateLabel = formatDate(getTaskCalendarOccurrenceDate(task), PROJECTED_RECURRENCE_LABEL_DATE_FORMAT);
-    return occurrenceDateLabel ? `${projectedLabel} · ${occurrenceDateLabel}` : projectedLabel;
+    return occurrenceDateLabel ? `${projectedLabel}, ${occurrenceDateLabel}` : projectedLabel;
 };
 
 export const getCalendarProjectedLabel = (t: Translate): string => translateWith(t)('calendar.projectedRecurrence');
 
 export const getCalendarItemTitle = (item: CalendarDayItem, projectedLabel: string, formatDate: DateFormatter): string => (
     item.kind !== 'event' && isProjectedRecurringTask(item.task)
-        ? `${item.title} · ${getProjectedRecurrenceDisplayLabel(item.task, projectedLabel, formatDate)}`
+        ? `${item.title}, ${getProjectedRecurrenceDisplayLabel(item.task, projectedLabel, formatDate)}`
         : item.title
 );
 
@@ -453,11 +450,11 @@ export function getCalendarMonthItemTitle(
     if (!due || !isSameCalendarDate(due, date)) return title;
     if (!hasTimeComponent(item.task.dueDate)) return title;
 
-    return `${options.formatDate(due, 'p')} · ${options.t('calendar.due')} · ${title}`;
+    return `${options.t('calendar.due')} ${options.formatDate(due, 'p')}, ${title}`;
 }
 
 export const withCalendarProjectedLabel = (label: string, task: Task, projectedLabel: string, formatDate: DateFormatter): string => (
-    isProjectedRecurringTask(task) ? `${label} · ${getProjectedRecurrenceDisplayLabel(task, projectedLabel, formatDate)}` : label
+    isProjectedRecurringTask(task) ? `${label}, ${getProjectedRecurrenceDisplayLabel(task, projectedLabel, formatDate)}` : label
 );
 
 export const getCalendarComposerErrorText = (error: CalendarComposerError, t: Translate): string => {
@@ -743,7 +740,7 @@ export function getCalendarScheduleItemText(
         const timeLabel = formatCalendarEventTime(item.event, options);
         const sourceName = options.sourceNames.get(item.event.sourceId);
         return {
-            detail: sourceName ? `${timeLabel} · ${sourceName}` : timeLabel,
+            detail: sourceName ? `${timeLabel}, ${sourceName}` : timeLabel,
             accessibilityLabel: sourceName ? `${item.title}. ${timeLabel}. ${sourceName}` : `${item.title}. ${timeLabel}`,
         };
     }
@@ -758,7 +755,7 @@ export function getCalendarScheduleItemText(
                 : t('calendar.deadline');
     const projectedDisplayLabel = projected ? getProjectedRecurrenceDisplayLabel(item.task, options.projectedLabel, formatDate) : '';
     return {
-        detail: projected ? `${timeLabel} · ${projectedDisplayLabel}` : timeLabel,
+        detail: projected ? `${timeLabel}, ${projectedDisplayLabel}` : timeLabel,
         accessibilityLabel: projected ? `${item.title}. ${timeLabel}. ${projectedDisplayLabel}` : `${item.title}. ${timeLabel}`,
     };
 }
@@ -790,7 +787,7 @@ export function getCalendarDetailsTaskRow(
         const end = new Date(start.getTime() + options.timeEstimateToMinutes(task.timeEstimate) * 60 * 1000);
         const label = !isTimedScheduledTask(task) ? options.t('calendar.allDay') : formatCalendarClockRange(start, end, options.formatDate);
         const due = safeParseDueDate(task.dueDate);
-        const combined = dueLabel && due && isSameCalendarDate(start, due) ? `${label} · ${dueLabel}` : label;
+        const combined = dueLabel && due && isSameCalendarDate(start, due) ? `${label}, ${dueLabel}` : label;
         return withCalendarProjectedLabel(combined, task, options.projectedLabel, options.formatDate);
     };
     const detail = kind === 'deadline'
@@ -1057,7 +1054,7 @@ export const isCalendarSlotFree = (day: Date, startTime: Date, durationMinutes: 
 
 export const getCalendarScheduleActionLabel = (slot: Date | null, durationMinutes: number, options: { t: Translate; formatDate: DateFormatter }): string => {
     const slotLabel = slot ? formatCalendarTimeRange(slot, durationMinutes, options.formatDate) : null;
-    return slotLabel ? `${options.t('calendar.scheduleAction')} · ${slotLabel}` : options.t('calendar.scheduleAction');
+    return slotLabel ? `${options.t('calendar.scheduleAction')}, ${slotLabel}` : options.t('calendar.scheduleAction');
 };
 
 export type CalendarViewComposerState = CalendarComposerState & {

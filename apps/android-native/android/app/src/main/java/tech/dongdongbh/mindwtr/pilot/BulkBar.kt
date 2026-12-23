@@ -387,7 +387,7 @@ fun OrganizeDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
 
 @Composable
 private fun Section(label: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(label.uppercase(), style = rnText(12, 700), color = LocalTheme.current.colors.secondaryText)
+    SheetLabel(label)
     content()
 }
 
@@ -424,7 +424,7 @@ private fun DateField(model: InboxViewModel, open: JSONObject, date: JSONObject,
     val label = date.getString("label")
     var editing by remember(field) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label.uppercase(), style = rnText(12, 700), color = c.secondaryText)
+        SheetLabel(label)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val shown = open.menuText("typed:$field") ?: date.getString(if (editing) "value" else "displayValue")
             ModalInput(shown, date.getString("placeholder"), label, Modifier.weight(1f).onFocusChanged { editing = it.isFocused }) { organizeType(field, it) }

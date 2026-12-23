@@ -70,5 +70,5 @@ export function getProjectCalendarReferenceSummary(reference: ProjectCalendarRef
     const date = at
         ? reference.allDay ? at.toLocaleDateString() : at.toLocaleString()
         : reference.start;
-    return `${tFallback(t, 'projects.calendarReviewStep', 'Review scheduled next step')}: ${reference.title} · ${date} · ${tFallback(t, 'projects.calendarLastKnown', 'Last known event details')}`;
+    return `${tFallback(t, 'projects.calendarReviewStep', 'Review scheduled next step')}: ${reference.title}, ${date}, ${tFallback(t, 'projects.calendarLastKnown', 'Last known event details')}`;
 }

@@ -155,7 +155,7 @@ export function decorateReviewOverviewGroups(
             group.projectCount > 0 ? text.countProject(group.projectCount) : null,
             taskSummary,
             scope === 'all' && group.needsActionCount > 0 ? `${group.needsActionCount} ${text.needsActionSummary}` : null,
-        ].filter(Boolean).join(' · ');
+        ].filter(Boolean).join(', ');
         const rawAreaColor = group.areaId ? (area?.color && area.color !== DEFAULT_PROJECT_COLOR ? area.color : null) : unassignedAreaColor;
         return {
             id,
@@ -178,7 +178,7 @@ export function decorateReviewOverviewGroups(
                     ? text.countTask(projectGroup.tasks.length)
                     : isSingleActions
                     ? text.countTask(projectGroup.tasks.length)
-                    : `${projectGroup.tasks.length} ${projectGroup.tasks.length === 1 ? text.activeTask : text.activeTasks} · ${stateLabel}`;
+                    : `${projectGroup.tasks.length} ${projectGroup.tasks.length === 1 ? text.activeTask : text.activeTasks}, ${stateLabel}`;
                 return {
                     id: projectGroup.project ? `project:${projectGroup.project.id}` : `single:${id}`,
                     projectId: projectGroup.project?.id ?? null,
@@ -189,7 +189,7 @@ export function decorateReviewOverviewGroups(
                     currentTasks: projectGroup.currentTasks,
                     laterTasks: projectGroup.laterTasks,
                     summary: projectSummary,
-                    summaryText: isSingleActions ? `${projectSummary} · ${text.singleActions}` : projectSummary,
+                    summaryText: isSingleActions ? `${projectSummary}, ${text.singleActions}` : projectSummary,
                     accessibilityLabel: `${groupTitle}, ${projectSummary}`,
 
                     statusTone: scope === 'due' || isSingleActions ? null : state === 'next' ? 'success' : state === 'waiting' || state === 'deferred' ? 'warning' : 'danger',
@@ -334,7 +334,6 @@ const defaultWeeklyReviewLabels = {
     itemsInInbox: 'items in inbox',
     inboxEmpty: 'Great job! Inbox is empty!',
     loading: 'Loading…',
-    calendarDesc: 'Review your hard landscape first: a compact summary of the next 7 days.',
     calendarEmpty: 'No calendar events in this range.',
     calendarUpcoming: 'Next 7 days',
     calendarTasks: 'Mindwtr tasks (next 7 days)',
@@ -349,16 +348,13 @@ const defaultWeeklyReviewLabels = {
     saveAndEdit: 'Save & edit',
     cancel: 'Cancel',
     add: 'Add',
-    waitingDesc: 'Follow Up on Waiting Items',
     waitingGuide: 'Check each item: need to follow up? Mark done if resolved. Add notes for context.',
     contextsDesc: 'Review your contexts and make sure each one has clear next actions.',
     contextsEmpty: 'No contexts with active tasks.',
     nothingWaiting: 'Nothing waiting - all clear!',
     notDueYet: 'Not due yet',
-    projectsDesc: 'Review Your Projects',
     projectsGuide: 'Each active project needs a clear next action. Projects without next actions get stuck!',
     noActiveProjects: 'No active projects',
-    somedayDesc: 'Revisit Someday/Maybe',
     somedayGuide: 'Anything you want to start now? Anything no longer interesting? Activate it or delete it.',
     listEmpty: 'List is empty',
     reviewComplete: 'Review Complete!',
@@ -411,7 +407,6 @@ const weeklyReviewLabelKeys: WeeklyReviewLabels = {
     itemsInInbox: 'review.inboxZeroDesc',
     inboxEmpty: 'review.inboxEmpty',
     loading: 'common.loading',
-    calendarDesc: 'review.calendarStepDesc',
     calendarEmpty: 'review.calendarEmpty',
     calendarUpcoming: 'review.upcoming14',
     calendarTasks: 'review.calendarTasks',
@@ -426,16 +421,13 @@ const weeklyReviewLabelKeys: WeeklyReviewLabels = {
     saveAndEdit: 'quickAdd.saveAndEdit',
     cancel: 'common.cancel',
     add: 'common.add',
-    waitingDesc: 'review.waitingStepDesc',
     waitingGuide: 'review.waitingHint',
     contextsDesc: 'review.contextsStepDesc',
     contextsEmpty: 'review.contextsEmpty',
     nothingWaiting: 'review.waitingEmpty',
     notDueYet: 'review.notDueYet',
-    projectsDesc: 'review.projectsStep',
     projectsGuide: 'review.projectsHint',
     noActiveProjects: 'review.noActiveTasks',
-    somedayDesc: 'review.somedayStepDesc',
     somedayGuide: 'review.somedayHint',
     listEmpty: 'review.listEmpty',
     reviewComplete: 'review.complete',
@@ -542,7 +534,7 @@ export function getWeeklyReviewCalendar(
         days: days.map((day): WeeklyReviewCalendarDay => ({
             key: day.dayStart.toISOString(),
             dayStart: day.dayStart,
-            title: `${formatDate(day.dayStart, 'EEEE, PP')} · ${day.totalCount}`,
+            title: `${formatDate(day.dayStart, 'EEEE, PP')} (${day.totalCount})`,
             totalCount: day.totalCount,
             events: day.events.map((event) => {
                 const start = safeParseDate(event.start);
@@ -560,7 +552,7 @@ export function getWeeklyReviewCalendar(
             key: `${entry.kind}-${entry.task.id}-${entry.date.toISOString()}`,
             task: entry.task,
             title: entry.task.title,
-            meta: `${entry.kind === 'due' ? labels.dueLabel : labels.startLabel} · ${formatDate(entry.date, hasTimeComponent(entry.kind === 'due' ? entry.task.dueDate : entry.task.startTime) ? 'Pp' : 'P')}`,
+            meta: `${entry.kind === 'due' ? labels.dueLabel : labels.startLabel} ${formatDate(entry.date, hasTimeComponent(entry.kind === 'due' ? entry.task.dueDate : entry.task.startTime) ? 'Pp' : 'P')}`,
         })),
     };
 }
@@ -770,7 +762,6 @@ export function titleDailyReviewSteps(flags: readonly ReviewStepFlags[], t: Tran
 
 export function getDailyReviewText(t: Translate, focusTaskLimit: number) {
     return {
-        title: t('dailyReview.title'),
         completeTitle: t('dailyReview.completeTitle'),
         tasks: t('common.tasks'),
         focusSelected: t('dailyReview.focusSelected'),
@@ -811,7 +802,7 @@ export function getDailyReviewCalendarDay(
 ) {
     const dayEvents = getExternalCalendarEventsForDay(events, day);
     return {
-        title: `${formatDate(day, 'P')} · ${text.events}`,
+        title: `${text.events}, ${formatDate(day, 'P')}`,
         count: dayEvents.length,
         events: dayEvents.slice(0, eventLimit).map((event) => {
             const start = safeParseDate(event.start);

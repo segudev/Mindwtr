@@ -146,7 +146,7 @@ fun NextActionPrompt(model: InboxViewModel) {
             val items = choose.getJSONArray("items")
             if (items.length() > 0) {
                 Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(choose.getString("label").uppercase(), style = rnText(12, 700), color = c.secondaryText)
+                    SheetLabel(choose.getString("label"))
                     Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
                         for (index in 0 until items.length()) {
                             val item = items.getJSONObject(index)
@@ -166,7 +166,7 @@ fun NextActionPrompt(model: InboxViewModel) {
             }
             val add = prompt.getJSONObject("add")
             Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(add.getString("label").uppercase(), style = rnText(12, 700), color = c.secondaryText)
+                SheetLabel(add.getString("label"))
                 val field = Corners.controlShape
                 BasicTextField(next.title, next::type, enabled = !submitting, singleLine = true, cursorBrush = SolidColor(c.tint),
                     textStyle = rnText(15, 500).copy(color = c.text), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

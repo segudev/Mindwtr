@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,14 +32,11 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
     val rows = lingering(model, shown)
     val draggable = remember(rows) { rows.map { DragEntry(it.key, it, it.dragRow("someday"), it.row) } }
     val view = shown.view
-    val theme = LocalTheme.current
     val details = view.getBoolean("showDetails")
     DragList(model, dragSource(shown), draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = PlusRoom + bulkRoom(model)), before = {
-        item(key = "stats") {
-            StatBar(view.getJSONArray("stats"), theme.somedayStat) {
-                view.optJSONObject("filterChip")?.let { chip -> SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
-                Spacer(Modifier.weight(1f))
-                OverflowTrigger(enabled = idle) { openDialog("overflow") }
+        view.optJSONObject("filterChip")?.let { chip ->
+            item(key = "filterChip") {
+                Box(Modifier.padding(start = 16.dp, top = 8.dp)) { SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
             }
         }
         item(key = "deferred") { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { DeferredProjects(model, shown) } }
@@ -81,7 +77,7 @@ private fun Heading(model: InboxViewModel, heading: JSONObject) = with(model.men
     val c = LocalTheme.current.colors
     val muted = heading.optBoolean("muted")
     Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(heading.getString("title"), style = rnText(13, 700, letterSpacing = 0.4f), color = if (muted) c.secondaryText else c.text,
+        Text(heading.getString("title"), style = sectionLabelStyle, color = if (muted) c.secondaryText else c.text,
             modifier = Modifier.weight(1f).semantics { heading() })
         heading.optJSONObject("addTask")?.let { addTask ->
             val label = addTask.getString("accessibilityLabel")

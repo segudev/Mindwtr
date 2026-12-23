@@ -33,7 +33,7 @@ export function selectTrashedProjects(
 
 
 export function formatTrashCounts(taskCount: number, projectCount: number, t: (key: string) => string): string {
-    return `${formatListItemCount(taskCount, 'task', t)} · ${formatListItemCount(projectCount, 'project', t)}`;
+    return `${formatListItemCount(taskCount, 'task', t)}, ${formatListItemCount(projectCount, 'project', t)}`;
 }
 
 export function getTrashRetentionHint(t: (key: string) => string): string {

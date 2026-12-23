@@ -295,7 +295,7 @@ export function getFocusReorderSecondaryLabel(task: Task, projectById: ReadonlyM
     if (project) details.push(project.title);
     const dueDate = safeParseDueDate(task.dueDate);
     if (dueDate) details.push(formatDate(dueDate, hasTimeComponent(task.dueDate) ? 'Pp' : 'P', task.dueDate));
-    return details.join(' · ');
+    return details.join(', ');
 }
 
 export type FocusListTaskItem = { type: 'task'; task: Task; grouped: boolean; groupId?: string };

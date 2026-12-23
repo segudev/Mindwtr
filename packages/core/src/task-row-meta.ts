@@ -221,7 +221,7 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
     if (!input.hideProjectMeta && project) {
         add({
             kind: 'project',
-            text: section ? `${project.title} · ${section.title}` : project.title,
+            text: section ? `${project.title}, ${section.title}` : project.title,
             projectId: project.id,
             dotColor: themeAccentDisplayColor(getProjectAccentColor(project, new Map(projectArea ? [[projectArea.id, projectArea]] : []), input.themePreset) ?? DEFAULT_AREA_COLOR, input.themePreset),
         });

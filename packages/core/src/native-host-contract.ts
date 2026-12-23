@@ -1954,7 +1954,7 @@ export function createNativeHostContract(options: {
             const summary = isDefault ? translate('projects.allAreas') : [
                 selection.included.map(areaName).join(', '),
                 selection.excluded.length ? `${tFallback(translate, 'filters.excluded', 'Excluded')}: ${selection.excluded.map(areaName).join(', ')}` : '',
-            ].filter(Boolean).join(' · ');
+            ].filter(Boolean).join(', ');
 
             const label = isDefault ? translate('common.all')
                 : value === AREA_FILTER_NONE ? translate('common.none')
@@ -2407,7 +2407,7 @@ export function createNativeHostContract(options: {
                 ...view,
                 filters: nativeFilterView(data.resolved, data.options, data.tokens, null, translate),
                 chips,
-                filterButtonLabel: `${tFallback(translate, 'filters.label', 'Filters')}${data.resolved.activeCount ? ` · ${data.resolved.activeCount}` : ''}`,
+                filterButtonLabel: `${tFallback(translate, 'filters.label', 'Filters')}${data.resolved.activeCount ? ` (${data.resolved.activeCount})` : ''}`,
                 empty: view.total === 0 ? data.resolved.hasActive ? {
                     message: tFallback(translate, 'filters.noMatch', 'No tasks match these filters.'),
                     hint: chips.slice(0, 3).map((chip) => chip.label).join(', '),
@@ -4493,7 +4493,7 @@ function createListViewMethods(deps: ListViewDeps) {
                     : null,
                 filters: {
                     ...nativeFilterView(resolved, view.options, view.tokens, null, t),
-                    buttonLabel: resolved.hasActive ? `${view.menu.filtersLabel} · ${resolved.activeCount}` : null,
+                    buttonLabel: resolved.hasActive ? `${view.menu.filtersLabel} (${resolved.activeCount})` : null,
                     chips: resolved.chips.map(({ id, label, excluded }) => ({ id, label, excluded })),
                     tokenOptions: view.options.tokens,
                     timeEstimateOptions: TIME_ESTIMATE_OPTIONS.map((value) => ({ value, label: formatTimeEstimateLabel(value) })),

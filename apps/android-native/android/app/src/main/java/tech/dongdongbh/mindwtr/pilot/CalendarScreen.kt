@@ -61,10 +61,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -162,11 +164,30 @@ private fun Modifier.edge(color: Color, top: Boolean = false, bottom: Boolean = 
 }
 
 
-private fun Modifier.leftBorder(color: Color, width: Dp, dashed: Boolean = false) = drawBehind {
-    val w = width.toPx()
-    if (dashed) drawLine(color, Offset(w / 2, 0f), Offset(w / 2, size.height), w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 2, w * 2)))
-    else drawRect(color, Offset.Zero, Size(w, size.height))
+private fun Modifier.gridLine(color: Color) = drawBehind { drawRect(color, Offset.Zero, Size(1.dp.toPx(), size.height)) }
+
+
+private fun Modifier.dashedOutline(color: Color) = drawBehind {
+    val w = 1.dp.toPx()
+    drawRoundRect(color, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(Corners.control.toPx()),
+        style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * w, 4 * w))))
 }
+
+
+/** A timed block on the hour grid: a saved task is solid, since it takes the time. */
+private fun Modifier.calendarBlock(theme: MindwtrTheme, item: JSONObject): Modifier {
+    val tint = theme.colors.tint
+    val projected = item.optBoolean("projected")
+    return if (item.getString("kind") == "event") calendarItem(theme, theme.identityColorOrNull(item.menuText("sourceColor")) ?: theme.colors.secondaryText, false)
+    else if (projected) calendarItem(theme, tint, true)
+    else clip(Corners.controlShape).background(if (theme.isDark) tint.copy(alpha = 0.85f) else tint)
+}
+
+
+/** A colour with a meaning washes the whole shape; an ordinary task, in the plain tint, stays neutral. A repeat that is only projected
+    has a dashed outline and no fill: nothing is saved there yet. */
+private fun Modifier.calendarItem(theme: MindwtrTheme, color: Color, projected: Boolean) = clip(Corners.controlShape)
+    .then(if (projected) Modifier.dashedOutline(color) else Modifier.background(if (color == theme.colors.tint) theme.colors.inputBg else theme.wash(color, 0.14f, 0.28f)))
 
 
 private fun JSONObject.spoken(): String = menuText("accessibilityLabel") ?: listOfNotNull(getString("title"), menuText("detail")).joinToString(", ")
@@ -360,13 +381,11 @@ private fun RowScope.MonthCell(model: InboxViewModel, cell: JSONObject, compact:
             for (item in preview) {
                 val tones = item.getJSONObject("tones")
                 val source = theme.identityColorOrNull(item.menuText("sourceColor"))
-                val fill = when (tones.menuText("fill")) { "tint" -> theme.wash(c.tint, 0.14f, 0.24f); "none" -> Color.Transparent; else -> theme.wash(c.secondaryText, 0.16f, 0.28f) }
                 val accent = if (item.getString("kind") == "event") source ?: c.secondaryText else theme.calendarTone(tones.menuText("accent")) ?: c.text
                 val struck = tones.optBoolean("struck")
                 Text(item.getString("title"), style = rnText(9, 700, 11).copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
                     color = theme.calendarTone(tones.menuText("text")) ?: c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().clip(Corners.controlShape).background(fill).leftBorder(accent, 2.dp, tones.optBoolean("dashed"))
-                        .padding(start = 5.dp, end = 3.dp, top = 1.dp, bottom = 1.dp))
+                    modifier = Modifier.fillMaxWidth().calendarItem(theme, accent, tones.optBoolean("dashed")).padding(horizontal = 3.dp, vertical = 1.dp))
             }
         }
         cell.optJSONObject("counts")?.let { counts ->
@@ -419,7 +438,7 @@ private fun DetailsPane(model: InboxViewModel, view: JSONObject, details: JSONOb
                 }
                 ScheduleSearch(model, text.getString("schedulePlaceholder"), Modifier.padding(bottom = 16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TaskResults(model, details.menuText("searchTitle"), null, placed.tasks)
+                    TaskResults(model, details.menuText("searchTitle"), placed.tasks)
                     details.optJSONObject("events")?.let { events ->
                         Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(events.getString("title"), style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.padding(horizontal = 2.dp))
@@ -465,16 +484,15 @@ private fun ScheduleSearch(model: InboxViewModel, placeholder: String, modifier:
 
 
 @Composable
-private fun TaskResults(model: InboxViewModel, title: String?, subtitle: String?, tasks: List<JSONObject>, section: Boolean = false) = with(model.menu) {
+private fun TaskResults(model: InboxViewModel, title: String?, tasks: List<JSONObject>, section: Boolean = false) = with(model.menu) {
     if (title == null || tasks.isEmpty()) return
     val c = LocalTheme.current.colors
     Column(Modifier.padding(bottom = if (section) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (section) title.uppercase() else title, style = if (section) rnText(12, 900) else rnText(12, 600), color = c.secondaryText,
+        Text(title, style = sectionLabelStyle, color = c.secondaryText,
             modifier = Modifier.padding(horizontal = 2.dp).semantics { heading() })
-        subtitle?.let { Text(it, style = rnText(12, 400), color = c.secondaryText, modifier = Modifier.padding(horizontal = 2.dp)) }
         for (task in tasks) {
             val spoken = "${task.getString("title")}, ${task.getString("detail")}"
-            CalendarRow(task.getString("title"), task.getString("detail"), c.text, c.inputBg, c.tint, false, true, idle, spoken, "calendar-task",
+            CalendarRow(task.getString("title"), task.getString("detail"), c.text, c.tint, false, true, idle, spoken, "calendar-task",
                 onClick = { calendar.schedule(task.getString("taskId")) })
         }
     }
@@ -482,18 +500,18 @@ private fun TaskResults(model: InboxViewModel, title: String?, subtitle: String?
 
 
 @Composable
-private fun CalendarRow(title: String, detail: String?, titleColor: Color, fill: Color, accent: Color, dashed: Boolean, pressable: Boolean, enabled: Boolean,
+private fun CalendarRow(title: String, detail: String?, titleColor: Color, color: Color, projected: Boolean, pressable: Boolean, enabled: Boolean,
                         spoken: String, tag: String, struck: Boolean = false, actions: List<CustomAccessibilityAction> = emptyList(), onClick: () -> Unit,
                         trailing: @Composable RowScope.() -> Unit = {}) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().clip(Corners.controlShape).background(fill).leftBorder(accent, 3.dp, dashed).testTag(tag)
+    Row(Modifier.fillMaxWidth().calendarItem(LocalTheme.current, color, projected).testTag(tag)
         .clearAndSetSemantics {
             contentDescription = spoken; role = Role.Button
             if (pressable && enabled) onClick { onClick(); true } else disabled()
             if (actions.isNotEmpty()) customActions = actions
         }
         .then(if (pressable) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-        .padding(start = 15.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = rnText(14, 400).copy(textDecoration = if (struck) TextDecoration.LineThrough else null), color = titleColor, maxLines = 1,
@@ -513,13 +531,12 @@ private fun CalendarItemRow(model: InboxViewModel, item: JSONObject, lane: Strin
     val projected = item.optBoolean("projected")
     val event = lane == "events"
     val source = theme.identityColorOrNull(item.menuText("sourceColor"))
-    val fill = if (!event && projected) theme.wash(c.tint, 0.1f, 0.18f) else c.inputBg
-    val accent = if (event) source ?: c.secondaryText else c.tint
+    val color = if (event) source ?: c.secondaryText else c.tint
     val done = calendar.view?.getJSONObject("text")?.getString("done").orEmpty()
     val complete = { if (idle) calendar.complete(item.getString("taskId"), item.rowRevision()) }
 
     val actions = if (item.optBoolean("showDone")) listOf(CustomAccessibilityAction(done) { complete(); true }) else emptyList()
-    CalendarRow(item.getString("title"), item.menuText("detail"), if (projected) c.tint else c.text, fill, accent, tones.optBoolean("dashed"),
+    CalendarRow(item.getString("title"), item.menuText("detail"), if (projected) c.tint else c.text, color, tones.optBoolean("dashed"),
         item.getBoolean("pressable"), idle, item.spoken(), "calendar-item", actions = actions, onClick = { calendar.openItem(item) }) {
         if (item.optBoolean("showDone")) {
             Text(done, style = rnText(12, 600), color = c.tint, modifier = Modifier.padding(start = 8.dp).clip(Corners.controlShape)
@@ -589,11 +606,11 @@ private fun WeekDayHeader(model: InboxViewModel, day: JSONObject, width: Dp, com
     val today = day.getBoolean("isToday")
     val opens = day.optJSONObject("opens")
     val title = day.getString("title")
-    Column(Modifier.width(width).fillMaxHeight().leftBorder(c.border, 1.dp).background(if (today) theme.wash(c.tint, 0.1f, 0.2f) else Color.Transparent)
+    Column(Modifier.width(width).fillMaxHeight().gridLine(c.border).background(if (today) theme.wash(c.tint, 0.1f, 0.2f) else Color.Transparent)
         .clearAndSetSemantics { contentDescription = title; role = Role.Button; onClick { if (idle && opens != null) calendar.go(opens); idle } }
         .clickable(enabled = idle && opens != null) { opens?.let(calendar::go) }.padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(day.getString("weekday").uppercase(), style = rnText(if (compact) 9 else 11, 800), color = c.secondaryText, maxLines = 1)
+        Text(day.getString("weekday"), style = rnText(if (compact) 9 else 11, 800), color = c.secondaryText, maxLines = 1)
         Text(day.getString("dayNumber"), style = rnText(if (compact) 14 else 17, 900), color = if (today) c.tint else c.text, modifier = Modifier.padding(top = 2.dp))
     }
 }
@@ -602,10 +619,9 @@ private fun WeekDayHeader(model: InboxViewModel, day: JSONObject, width: Dp, com
 @Composable
 private fun WeekAllDay(model: InboxViewModel, day: JSONObject, items: List<JSONObject>, width: Dp, compact: Boolean) = with(model.menu) {
     val c = LocalTheme.current.colors
-    Column(Modifier.width(width).fillMaxHeight().leftBorder(c.border, 1.dp)
+    Column(Modifier.width(width).fillMaxHeight().gridLine(c.border)
         .padding(horizontal = if (compact) 2.dp else 5.dp, vertical = if (compact) 4.dp else 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) { ExactTargets {
-        for (item in items) AllDayChip(model, item, rnText(if (compact) 8 else 10, 800), if (compact) 2.dp else 3.dp, 5.dp,
-            PaddingValues(start = if (compact) 4.dp else 8.dp, end = if (compact) 2.dp else 5.dp, top = 2.dp, bottom = 2.dp))
+        for (item in items) AllDayChip(model, item, rnText(if (compact) 8 else 10, 800), PaddingValues(horizontal = if (compact) 3.dp else 6.dp, vertical = 2.dp))
         val more = day.menuText("allDayMore")
         val opens = day.optJSONObject("opens")
         if (more != null && opens != null) Text(more, style = rnText(if (compact) 8 else 10, 700), color = c.secondaryText, maxLines = 1,
@@ -616,18 +632,17 @@ private fun WeekAllDay(model: InboxViewModel, day: JSONObject, items: List<JSONO
 
 
 @Composable
-private fun AllDayChip(model: InboxViewModel, item: JSONObject, style: TextStyle, edge: Dp, radius: Dp, padding: PaddingValues) = with(model.menu) {
+private fun AllDayChip(model: InboxViewModel, item: JSONObject, style: TextStyle, padding: PaddingValues) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
     val tones = item.getJSONObject("tones")
-    val fill = if (tones.menuText("fill") == "secondary") theme.wash(c.secondaryText, 0.14f, 0.28f) else c.inputBg
     val accent = if (item.getString("kind") == "event") theme.identityColorOrNull(item.menuText("sourceColor")) ?: c.secondaryText
     else theme.calendarTone(tones.menuText("accent")) ?: c.danger
     val pressable = item.getBoolean("pressable")
     val spoken = item.spoken()
     Text(item.getString("title"), style = style.copy(textDecoration = if (tones.optBoolean("struck")) TextDecoration.LineThrough else null),
         color = theme.calendarTone(tones.menuText("text")) ?: c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clip(Corners.controlShape).background(fill).leftBorder(accent, edge, tones.optBoolean("dashed"))
+        modifier = Modifier.fillMaxWidth().calendarItem(theme, accent, tones.optBoolean("dashed"))
             .testTag("calendar-block")
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (pressable && idle) onClick { calendar.openItem(item); true } else disabled() }
             .clickable(enabled = pressable && idle) { calendar.openItem(item) }
@@ -681,7 +696,7 @@ private fun WeekTimeline(model: InboxViewModel, content: JSONObject, placed: Pla
             for (day in placed.days) {
                 val key = day.getString("key")
                 val today = day.getBoolean("isToday")
-                Box(Modifier.width(column).height(height).leftBorder(c.border, 1.dp)
+                Box(Modifier.width(column).height(height).gridLine(c.border)
                     .background(if (today) theme.wash(c.tint, 0.05f, 0.1f) else Color.Transparent)
                     .pointerInput(key) { detectTapGestures { if (idle) calendar.addTask(key) } }) {
                     for (index in 0 until labels.length()) {
@@ -733,21 +748,13 @@ private fun WeekBlock(model: InboxViewModel, item: JSONObject, lane: Dp, compact
     val event = item.getString("kind") == "event"
     val projected = item.optBoolean("projected")
     val pressable = item.getBoolean("pressable")
-    val fill = when {
-        event -> theme.wash(c.secondaryText, 0.16f, 0.32f)
-        projected -> theme.wash(c.tint, 0.1f, 0.18f)
-        theme.isDark -> c.tint.copy(alpha = 0.85f)
-        else -> c.tint
-    }
-    val accent = if (event) theme.identityColorOrNull(item.menuText("sourceColor")) ?: c.secondaryText else c.tint
     val titleColor = if (event) c.text else if (projected) c.tint else theme.blockText
     val timeColor = if (event || projected) c.secondaryText else theme.blockText.copy(alpha = 0.9f)
     val spoken = item.spoken()
-    Column(Modifier.offset(x = place.x, y = place.top).width(place.width).height(place.height).clip(Corners.controlShape)
-        .background(fill).leftBorder(accent, if (ultra) 2.dp else if (compact) 3.dp else 4.dp, projected).testTag("calendar-block")
+    Column(Modifier.offset(x = place.x, y = place.top).width(place.width).height(place.height).calendarBlock(theme, item).testTag("calendar-block")
         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (pressable && idle) onClick { calendar.openItem(item); true } else disabled() }
         .pointerInput(item.getString("id"), pressable) { detectTapGestures { if (pressable && idle) calendar.openItem(item) } }
-        .padding(start = if (ultra) 4.dp else if (compact) 6.dp else 11.dp, end = if (ultra) 2.dp else if (compact) 3.dp else 7.dp, top = if (compact) 3.dp else 5.dp)) {
+        .padding(horizontal = if (ultra) 2.dp else if (compact) 3.dp else 7.dp, vertical = 0.dp).padding(top = if (compact) 3.dp else 5.dp)) {
         Text(item.getString("title"), style = if (compact) rnText(9, if (event) 800 else 900, 11) else rnText(12, if (event) 800 else 900), color = titleColor,
             maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
         if (!compact) item.menuText("detail")?.let { Text(it, style = rnText(10, 400), color = timeColor, maxLines = 1, modifier = Modifier.padding(top = 1.dp)) }
@@ -832,12 +839,12 @@ private fun DayView(model: InboxViewModel, view: JSONObject, content: JSONObject
         if (allDay.isNotEmpty()) {
             val shape = Corners.controlShape
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().flatCard().padding(12.dp)) {
-                Text(text.getString("allDay").uppercase(), style = rnText(12, 800), color = c.secondaryText, modifier = Modifier.padding(bottom = 8.dp))
+                Text(text.getString("allDay"), style = sectionLabelStyle, color = c.secondaryText, modifier = Modifier.padding(bottom = 8.dp))
 
                 val more = content.menuText("allDayMore")
                 val shown = if (allDayExpanded || more == null) allDay else allDay.take(content.getInt("allDayLimit"))
                 Column(Modifier.heightIn(max = 176.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) { ExactTargets {
-                    for (item in shown) AllDayChip(model, item, rnText(13, 600), 3.dp, 6.dp, PaddingValues(horizontal = 8.dp, vertical = 4.dp))
+                    for (item in shown) AllDayChip(model, item, rnText(13, 600), PaddingValues(horizontal = 8.dp, vertical = 4.dp))
                 } }
                 if (more != null) {
                     val label = if (allDayExpanded) text.getString("allDayLess") else more
@@ -854,7 +861,7 @@ private fun DayView(model: InboxViewModel, view: JSONObject, content: JSONObject
             val shape = Corners.controlShape
             Column(Modifier.fillMaxWidth().flatCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScheduleSearch(model, text.getString("schedulePlaceholder"))
-                TaskResults(model, content.menuText("searchTitle"), null, placed.tasks)
+                TaskResults(model, content.menuText("searchTitle"), placed.tasks)
             }
         }
     }
@@ -939,18 +946,6 @@ private fun DayBlock(model: InboxViewModel, item: JSONObject, dayKey: String, ex
     var dragging by remember(item.getString("id")) { mutableStateOf(false) }
     val compact = !event && place.height < 48.dp
     val showTime = event || place.height >= 44.dp
-    val fill = when {
-        event -> theme.wash(c.secondaryText, 0.18f, 0.35f)
-        projected -> theme.wash(c.tint, 0.1f, 0.18f)
-        theme.isDark -> c.tint.copy(alpha = 0.85f)
-        else -> c.tint
-    }
-    val border = when {
-        event -> theme.identityColorOrNull(item.menuText("sourceColor")) ?: c.secondaryText
-        projected -> theme.wash(c.tint, 0.45f, 0.7f)
-        else -> theme.wash(c.tint, 0.3f, 0.6f)
-    }
-    val shape = Corners.controlShape
     val spoken = item.spoken()
 
     val itemNow by rememberUpdatedState(item)
@@ -958,12 +953,7 @@ private fun DayBlock(model: InboxViewModel, item: JSONObject, dayKey: String, ex
     HoldFor(BLOCK_HOLD_MS) {
         Column(Modifier.offset(x = place.x, y = place.top).offset { IntOffset(0, shift.roundToInt()) }.zIndex(if (dragging) 50f else 1f)
             .graphicsLayer { if (dragging) { scaleX = 1.02f; scaleY = 1.02f } }
-            .width(place.width).height(place.height).clip(shape).background(fill)
-            .then(if (projected) Modifier.drawBehind {
-                val w = 1.dp.toPx()
-                drawRoundRect(border, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * w, 4 * w))))
-            } else Modifier.rnBorder(1.dp, border, shape))
+            .width(place.width).height(place.height).calendarBlock(theme, item)
             .testTag("calendar-block")
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (pressable && idle) onClick { calendar.openItem(item); true } else disabled() }
             .pointerInput(item.getString("id"), pressable) { detectTapGestures { if (pressable && idle) calendar.openItem(item) } }
@@ -1004,22 +994,21 @@ private fun ScheduleView(model: InboxViewModel, view: JSONObject, content: JSONO
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         items(placed.days, key = { it.getString("key") }) { day ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(day.getString("title").uppercase(), style = rnText(12, 900), color = c.secondaryText, modifier = Modifier.padding(horizontal = 2.dp).semantics { heading() })
+                Text(day.getString("title"), style = sectionLabelStyle, color = c.secondaryText, modifier = Modifier.padding(horizontal = 2.dp).semantics { heading() })
                 for (item in placed.lane("list", day.getString("key"))) {
                     val tones = item.getJSONObject("tones")
                     val event = item.getString("kind") == "event"
-                    val fill = if (!event && tones.menuText("fill") == "tint") theme.wash(c.tint, 0.12f, 0.2f) else c.inputBg
-                    val accent = if (event) theme.identityColorOrNull(item.menuText("sourceColor")) ?: c.secondaryText
+                    val color = if (event) theme.identityColorOrNull(item.menuText("sourceColor")) ?: c.secondaryText
                     else when (tones.menuText("accent")) { "secondary" -> c.secondaryText; "tint" -> c.tint; else -> c.danger }
                     Box(Modifier.fade(if (tones.optBoolean("faded")) 0.7f else 1f)) {
-                        CalendarRow(item.getString("title"), item.menuText("detail"), if (tones.menuText("text") == "secondary") c.secondaryText else c.text, fill, accent,
+                        CalendarRow(item.getString("title"), item.menuText("detail"), if (tones.menuText("text") == "secondary") c.secondaryText else c.text, color,
                             tones.optBoolean("dashed"), item.getBoolean("pressable"), idle, item.spoken(), "calendar-item", tones.optBoolean("struck"), onClick = { calendar.openItem(item) })
                     }
                 }
             }
         }
         content.optJSONObject("planning")?.let { planning ->
-            item(key = "planning") { TaskResults(model, planning.getString("title"), planning.getString("subtitle"), placed.tasks, section = true) }
+            item(key = "planning") { TaskResults(model, planning.getString("title"), placed.tasks, section = true) }
         }
         content.menuText("empty")?.let { item(key = "empty") { EmptyLine(it) } }
     }
@@ -1104,10 +1093,7 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                 }
             }
             if (mode == "new") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ComposerField(draft.typed["title"] ?: composer.getString("title"), text.getString("titlePlaceholder"), !locked, "calendar-composer-title") { calendar.typeTitle(it) }
-                    Text(text.getString("help"), style = rnText(12, 400, 16), color = c.secondaryText)
-                }
+                ComposerField(draft.typed["title"] ?: composer.getString("title"), text.getString("titlePlaceholder"), !locked, "calendar-composer-title") { calendar.typeTitle(it) }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ComposerField(draft.typed["query"] ?: composer.getString("query"), text.getString("queryPlaceholder"), !locked, "calendar-composer-query") { calendar.typeCandidates(it) }
@@ -1120,9 +1106,9 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                             val pick = { calendar.choose(JSONObject().put("type", "selectTask").put("taskId", candidate.getString("id"))) }
                             Text(title, style = rnText(14, 400), color = if (chosen) c.tint else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(bottom = 6.dp).fillMaxWidth().clip(Corners.controlShape)
-                                    .background(if (chosen) theme.wash(c.tint, 0.14f, 0.28f) else c.inputBg).leftBorder(if (chosen) c.tint else c.border, 3.dp)
+                                    .background(if (chosen) theme.wash(c.tint, 0.14f, 0.28f) else c.inputBg)
                                     .clearAndSetSemantics { contentDescription = title; role = Role.Button; selected = chosen; onClick { if (!locked) pick(); !locked } }
-                                    .clickable(enabled = !locked) { pick() }.padding(start = 13.dp, end = 10.dp, top = 10.dp, bottom = 10.dp))
+                                    .clickable(enabled = !locked) { pick() }.padding(10.dp))
                         }
                     }
                     view.menuText("selectedTaskTitle")?.let {
@@ -1197,7 +1183,7 @@ private fun TimeField(modifier: Modifier, label: String, raw: String, shown: Str
     val value = if (focused) raw else shown
     val shape = Corners.controlShape
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label.uppercase(), style = rnText(11, 900), color = c.secondaryText)
+        Text(label, style = rnText(12, 600), color = c.secondaryText)
         BasicTextField(value, onChange, enabled = enabled, singleLine = true, textStyle = rnText(14, 800).copy(color = c.text, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(c.tint),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },

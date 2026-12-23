@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,7 +73,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -130,7 +127,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                 else if (screen != MenuScreen.Projects || openProjectId == null) MenuHeader(title, enabled = failedAction == null, onBack = menu::closeScreen,
                     area = if (showsAreaFilter(screen)) model else null,
 
-                    right = if (list == "done") { { OverflowTrigger(plain = true) { menu.openDialog("overflow") } } } else null)
+                    right = if (list == "done" || list == "someday") { { OverflowTrigger(plain = true, enabled = menu.idle) { menu.openDialog("overflow") } } } else null)
                 error?.let { message ->
                     FailureBanner(message) {
                         if (failedAction == null) RetryButton({ menu.retryRead() }, !busy, "read-retry")
@@ -317,7 +314,7 @@ fun ChoiceModal(model: InboxViewModel, title: String, choices: List<Choice>, dis
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         choice.icon?.let { Icon(it, null, tint = if (choice.selected) c.tint else c.secondaryText, modifier = Modifier.size(18.dp)) }
-                        Text(choice.label, style = rnText(14, if (choice.selected) 600 else 400), color = if (choice.selected) c.tint else c.text, modifier = Modifier.weight(1f))
+                        Text(choice.label, style = rnText(14, 500), color = if (choice.selected) c.tint else c.text, modifier = Modifier.weight(1f))
                         if (choice.selected) Icon(Lucide.Check, null, tint = c.tint, modifier = Modifier.size(16.dp))
                     }
                 }
@@ -379,7 +376,7 @@ fun GroupHeading(model: InboxViewModel, item: JSONObject, archive: Boolean = fal
     val toggle = if (collapsible) t(if (collapsed) "markdown.expand" else "markdown.collapse") else null
     val muted = item.optBoolean("muted")
     Row(Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable(enabled = model.menu.idle, onClickLabel = toggle) { model.menu.toggleGroup(item.getString("id")) } else Modifier)
-        .semantics { contentDescription = "$title · $count"; heading() }
+        .semantics { contentDescription = "$title, $count"; heading() }
         .padding(start = if (archive) 4.dp else 6.dp, end = if (archive) 4.dp else 6.dp, top = if (archive) 14.dp else 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (collapsible) FoldChevron(!collapsed, c.secondaryText, 15.dp)
@@ -408,26 +405,6 @@ fun IconEmptyState(icon: ImageVector, title: String, hint: String?, action: Stri
 
 
 @Composable
-fun StatBar(stats: JSONArray, color: Color, trailing: @Composable RowScope.() -> Unit = {}) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (index in 0 until stats.length()) {
-            val stat = stats.getJSONObject(index)
-            val value = stat.getInt("value")
-            Column(Modifier.clearAndSetSemantics { text = AnnotatedString("${stat.getInt("value")} ${stat.getString("label")}") },
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$value", style = rnText(24, 700), color = color)
-                Text(stat.getString("label"), style = rnText(12, 400), color = theme.gray, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        trailing()
-    }
-}
-
-
-@Composable
 fun MoreChip(enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     Text(t("common.more"), style = rnText(12, 600), color = c.tint, modifier = Modifier.clip(Corners.controlShape).rnBorder(1.dp, c.border, Corners.controlShape)
@@ -447,7 +424,7 @@ fun DeferredProjects(model: InboxViewModel, page: MenuPage) = with(model.menu) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(open, role = Role.Button) { open = it }.semantics { contentDescription = title },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FoldChevron(open, c.secondaryText, 18.dp)
-            Text(title.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
+            SheetLabel(title)
         }
         if (!open) return@Column
         val activate = deferred.getString("activateLabel")

@@ -76,8 +76,8 @@ fun RowScope.MenuTab(model: InboxViewModel) {
             .semantics { contentDescription = spoken },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        MenuGlyph(model, Lucide.Menu, color, if (open) 26.dp else 24.dp, if (open) 1f else RN_TAB_ICON_IDLE)
-        Text(menuLabel, style = rnText(10, if (open) 700 else 600, 12), color = color, maxLines = 1,
+        MenuGlyph(model, Lucide.Menu, color, 24.dp, if (open) 1f else RN_TAB_ICON_IDLE)
+        Text(menuLabel, style = rnText(10, 600, 12), color = color, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }

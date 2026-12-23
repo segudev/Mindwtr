@@ -235,7 +235,7 @@ fun SearchScreen(model: InboxViewModel, state: SearchState) = with(model) {
                         color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
                 }
                 items(view.projects, key = { "project-${it.id}" }) { project ->
-                    ResultRow(project.segments, project.title, t("search.resultProject"), null, null, idle, true, {
+                    ResultRow(project.segments, project.title, null, null, null, idle, true, {
                         Icon(Lucide.Folder, null, tint = c.tint, modifier = Modifier.size(24.dp))
                     }) { leave(); openFromSearch(Screen.Projects, project.id) }
                 }
@@ -243,7 +243,7 @@ fun SearchScreen(model: InboxViewModel, state: SearchState) = with(model) {
                     val route = task.route?.let(SEARCH_ROUTES::get)
 
                     val listed = task.route?.takeIf(::isMenuRoute)
-                    val subtitle = if (task.inProject) "${t("search.resultTask")} • ${t("search.inProjectSuffix")}" else t("search.resultTask")
+                    val subtitle = t("search.inProjectSuffix").takeIf { task.inProject }
                     val dateColor = when (task.dateTone) { "danger" -> c.danger; "warning" -> c.warning; else -> c.secondaryText }
 
                     val opens = task.editor || route != null || listed != null
@@ -299,7 +299,7 @@ private fun PlainField(value: String, onChange: (String) -> Unit, placeholder: S
 
 
 @Composable
-private fun ResultRow(segments: List<Pair<String, Boolean>>, title: String, subtitle: String, date: String?, dateColor: Color?, enabled: Boolean,
+private fun ResultRow(segments: List<Pair<String, Boolean>>, title: String, subtitle: String?, date: String?, dateColor: Color?, enabled: Boolean,
                       opens: Boolean, leading: @Composable () -> Unit, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = Corners.controlShape
@@ -313,7 +313,7 @@ private fun ResultRow(segments: List<Pair<String, Boolean>>, title: String, subt
             }
             Text(highlighted, style = rnText(16, 500), color = c.text, modifier = Modifier.padding(bottom = 2.dp).testTag("search-result")
                 .semantics { contentDescription = title })
-            Text(subtitle, style = rnText(12, 400), color = c.secondaryText)
+            subtitle?.let { Text(it, style = rnText(12, 400), color = c.secondaryText) }
             if (date != null && dateColor != null) Text(date, style = rnText(12, 400), color = dateColor, modifier = Modifier.padding(top = 2.dp))
         }
         if (opens) Icon(Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
@@ -362,7 +362,7 @@ private fun FilterSheet(model: InboxViewModel, state: SearchState, view: SearchV
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val chips = @Composable { section: String, content: @Composable () -> Unit ->
-                    Text(section.uppercase(), style = rnText(12, 600, letterSpacing = 0.4f), color = c.secondaryText)
+                    SheetLabel(section)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
                 }
                 val choice = { list: String -> options.getJSONArray(list).let { items -> List(items.length()) { items.getJSONObject(it) } } }
@@ -374,7 +374,7 @@ private fun FilterSheet(model: InboxViewModel, state: SearchState, view: SearchV
                     }
                 }
                 val location = options.getJSONObject("location")
-                Text(location.getString("label").uppercase(), style = rnText(12, 600, letterSpacing = 0.4f), color = c.secondaryText)
+                SheetLabel(location.getString("label"))
                 val inputShape = Corners.controlShape
                 PlainField(filters.getString("locationQuery"), { set(filters.withValue("locationQuery", it)) }, location.getString("placeholder"),
                     location.getString("label"), rnText(13, 400), Modifier.fillMaxWidth().clip(inputShape).background(c.filterBg)

@@ -184,7 +184,6 @@ export type NativeWaitingView = Paged<{
     filterLabel: string;
 
     clearLabel: string | null;
-    stats: { value: number; label: string }[];
     deferred: NativeDeferredProjects | null;
     empty: { title: string; hint: string } | null;
 
@@ -211,7 +210,6 @@ export type NativeSomedayView = Paged<{
     sortBy: TaskSortBy;
     groupBy: SomedayGroupBy;
     showDetails: boolean;
-    stats: { value: number; label: string }[];
 
     filterChip: { label: string; removeLabel: string } | null;
     menu: {
@@ -848,7 +846,6 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                     people: firstWindow(people),
                     filterLabel: labels.filter,
                     clearLabel: person ? labels.clear : null,
-                    stats: [{ value: model.count, label: labels.count }, { value: model.withDeadlineCount, label: labels.withDeadline }],
                     deferred: deferredWindow(built.data.deferred),
                     empty: model.showEmptyState ? { title: labels.emptyTitle, hint: labels.emptyHint } : null,
                     showDetails: true,
@@ -910,9 +907,8 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                     sortBy: params.sortBy,
                     groupBy: params.groupBy,
                     showDetails: params.showDetails,
-                    stats: [{ value: model.ideasCount, label: labels.ideas }, { value: model.inProjectsCount, label: labels.inProjects }],
                     filterChip: resolved.hasActive
-                        ? { label: `${labels.filters} · ${resolved.activeCount}`, removeLabel: `${labels.filtersClear}: ${labels.filters}` }
+                        ? { label: `${labels.filters} (${resolved.activeCount})`, removeLabel: `${labels.filtersClear}: ${labels.filters}` }
                         : null,
                     menu: {
                         filters: { label: labels.filters, selected: resolved.hasActive },

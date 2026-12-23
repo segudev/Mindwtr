@@ -155,7 +155,7 @@ export function settingsMenuMatchesQuery(searchText: string, query: string): boo
 }
 
 export type SettingsMenuIcon =
-    | 'Monitor' | 'ListChecks' | 'Layers' | 'Bell' | 'RefreshCw' | 'Database' | 'Settings2' | 'Info' | 'Sparkles' | 'CalendarDays';
+    | 'Monitor' | 'ListChecks' | 'Layers' | 'Bell' | 'RefreshCw' | 'Database' | 'Settings2' | 'Info' | 'CalendarDays';
 
 type RowDefinition<Id extends string> = { id: Id; titleKey: string; descriptionKey: string; icon: SettingsMenuIcon };
 
@@ -255,7 +255,7 @@ export function buildSettingsMenu(input: {
 
             .map((row) => {
                 const match = findSettingsMenuMatch(row.id, row.title, t, query);
-                return withLabel(match ? { ...row, description: `${match.title} · ${match.path}` } : row);
+                return withLabel(match ? { ...row, description: `${match.title}, ${match.path}` } : row);
             }))
         .filter((group) => group.length > 0);
     return {

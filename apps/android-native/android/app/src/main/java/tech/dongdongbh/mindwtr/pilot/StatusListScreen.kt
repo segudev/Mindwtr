@@ -31,7 +31,7 @@ fun StatusList(model: InboxViewModel) = with(model.menu) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
             if (view.getBoolean("hasActiveFilters")) item(key = "filters") {
                 Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
-                    ActiveFiltersButton("${t("filters.label")} · ${view.getInt("filterActiveCount")}", idle) { openDialog("filters") }
+                    ActiveFiltersButton("${t("filters.label")} (${view.getInt("filterActiveCount")})", idle) { openDialog("filters") }
                 }
             }
             item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(clear) } }

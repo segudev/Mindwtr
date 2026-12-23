@@ -82,7 +82,7 @@ internal fun IconPickerSheet(title: String, current: String?, dismiss: () -> Uni
                 Box(Modifier.weight(1f).heightIn(min = 36.dp).clip(Corners.controlShape).background(if (on) c.cardBg else Color.Transparent)
                     .clickable(role = Role.Tab) { tab = index }.semantics { selected = on }.testTag("icon-picker-tab-$index"),
                     contentAlignment = Alignment.Center) {
-                    Text(label, style = rnText(14, if (on) 700 else 500), color = if (on) c.text else c.secondaryText)
+                    Text(label, style = rnText(14, 600), color = if (on) c.text else c.secondaryText)
                 }
             }
         }

@@ -304,9 +304,9 @@ export function getTaskEditorReminders(
     const dueReminder = resolveTaskReminderDate(draft.dueDate, settings.dateOnlyDueReminderTime);
     const dateOnlyHints = [
         startReminder && !hasTimeComponent(draft.startTime)
-            ? tFallback(t, 'taskEdit.dateOnlyStartReminder', 'Start reminder: {time} · date-only default').replace('{time}', settings.dateOnlyStartReminderTime!) : null,
+            ? tFallback(t, 'taskEdit.dateOnlyStartReminder', 'Start reminder: {time} (date-only default)').replace('{time}', settings.dateOnlyStartReminderTime!) : null,
         dueReminder && !hasTimeComponent(draft.dueDate)
-            ? tFallback(t, 'taskEdit.dateOnlyDueReminder', 'Due reminder: {time} · date-only default').replace('{time}', settings.dateOnlyDueReminderTime!) : null,
+            ? tFallback(t, 'taskEdit.dateOnlyDueReminder', 'Due reminder: {time} (date-only default)').replace('{time}', settings.dateOnlyDueReminderTime!) : null,
     ].filter(Boolean);
     const policyHint = dateOnlyHints.length
         ? isSingleTaskReminder(draft)

@@ -292,7 +292,7 @@ export function buildGeneralSettingsModel(input: {
         },
         regional: {
             label: t('settings.regionalFormats'),
-            summary: `${weekStartLabel} · ${dateFormatLabel} · ${timeFormatLabel}`,
+            summary: `${weekStartLabel}, ${dateFormatLabel}, ${timeFormatLabel}`,
             weekStart: { label: t('settings.weekStart'), value: weekStartLabel, pickerTitle: t('settings.weekStart'), options: weekStartOptions },
             dateFormat: { label: t('settings.dateFormat'), value: dateFormatLabel, pickerTitle: t('settings.dateFormat'), options: dateFormatOptions },
             calendarSystem: showCalendarSystem ? {

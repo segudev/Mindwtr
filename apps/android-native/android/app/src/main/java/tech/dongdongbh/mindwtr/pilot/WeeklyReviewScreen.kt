@@ -216,15 +216,8 @@ private fun StepRail(view: JSONObject) {
 }
 
 
-private fun LazyListScope.stepHeading(icon: ImageVector, title: String, hint: String?) = item(key = "heading") {
-    val c = LocalTheme.current.colors
-    Column {
-        Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = c.text, modifier = Modifier.size(22.dp))
-            Text(title, style = rnText(24, 700), color = c.text, modifier = Modifier.semantics { heading() })
-        }
-        hint?.let { Text(it, style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(bottom = 16.dp)) }
-    }
+private fun LazyListScope.stepHint(text: String) = item(key = "hint") {
+    Text(text, style = rnText(14, 400, 20), color = LocalTheme.current.colors.secondaryText, modifier = Modifier.padding(bottom = 16.dp))
 }
 
 
@@ -253,19 +246,17 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
     when (content.getString("step")) {
         "inbox" -> {
             item(key = "inbox") {
-                val theme = LocalTheme.current
-                val c = theme.colors
+                val c = LocalTheme.current.colors
                 Column(Modifier.padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     content.menuText("countLabel")?.let { count ->
                         Text(count, style = rnText(18, 600), color = c.text)
-                        Text(labels.getString("inboxHint"), style = rnText(14, 400, 20), color = c.secondaryText)
                         val process = labels.getString("processInbox")
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Corners.controlShape).background(theme.filledBg)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Corners.controlShape).background(c.filterBg)
                             .clickable(enabled = menu.idle, role = Role.Button) { model.openProcessing() }.semantics { contentDescription = process }
                             .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                            Icon(Lucide.PlayFilled, null, tint = theme.filledText, modifier = Modifier.size(18.dp))
-                            Text(process, style = rnText(15, 600), color = theme.filledText)
+                            Icon(Lucide.PlayFilled, null, tint = c.text, modifier = Modifier.size(18.dp))
+                            Text(process, style = rnText(15, 600), color = c.text)
                         }
                     }
                     MindSweepLink(labels.getString("mindSweep"), enabled = menu.idle) { menu.openMindSweep() }
@@ -275,7 +266,7 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
             content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it, Lucide.CheckCircle2Thin) }
         }
         "stale" -> {
-            stepHeading(Lucide.History, labels.getString("stale"), labels.getString("staleDesc"))
+            stepHint(labels.getString("staleDesc"))
 
             projectEntries(model, rows, labels)
             val projects = shown.collection("staleProjects")
@@ -283,14 +274,12 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
             if (projects.size < shown.collectionTotal("staleProjects")) item(key = "stale-more") { MoreChip(menu.idle) { menu.loadCollection("staleProjects") } }
         }
         "calendar" -> {
-            stepHeading(Lucide.Calendar, labels.getString("calendar"), null)
             item(key = "calendar") {
                 val c = LocalTheme.current.colors
                 Column {
                     val shape = Corners.controlShape
                     Text(labels.getString("addTask"), style = rnText(13, 600), color = c.text, modifier = Modifier.padding(bottom = 10.dp).clip(shape).rnBorder(1.dp, c.border, shape)
                         .clickable(enabled = menu.idle, role = Role.Button) { model.openCapture() }.padding(horizontal = 10.dp, vertical = 6.dp))
-                    Text(labels.getString("calendarDesc"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(bottom = 16.dp))
                     CalendarColumn(labels.getString("calendarUpcoming")) {
                         content.menuText("notice")?.let { Text(it, style = rnText(12, 400), color = c.secondaryText) }
                         for (day in content.menuObjects("days")) DayCard(menu, day, labels)
@@ -305,7 +294,7 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
             }
         }
         "waiting" -> {
-            stepHeading(Lucide.Clock, labels.getString("waitingDesc"), labels.getString("waitingGuide"))
+            stepHint(labels.getString("waitingGuide"))
             content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
 
             val split = rows.indexOfFirst { it.json.optBoolean("scheduled") }.takeIf { it >= 0 } ?: rows.size
@@ -321,24 +310,24 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
                         .semantics { contentDescription = label }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FoldChevron(open, c.secondaryText, 14.dp)
-                        Text(label.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
+                        SheetLabel(label)
                     }
                 }
                 if (open) deferredRows(model, later, reactivate)
             }
         }
         "someday" -> {
-            stepHeading(Lucide.Lightbulb, labels.getString("somedayDesc"), labels.getString("somedayGuide"))
+            stepHint(labels.getString("somedayGuide"))
             content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
             somedayEntries(model, rows, labels.getString("reactivate"))
         }
         "contexts" -> {
-            stepHeading(Lucide.Tag, labels.getString("contexts"), labels.getString("contextsDesc"))
+            stepHint(labels.getString("contextsDesc"))
             content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
             items(rows, key = { it.key }) { item -> Box(rowMotion()) { ContextCard(model, shown, item.json, content.getInt("previewCount"), labels) } }
         }
         "projects" -> {
-            stepHeading(Lucide.FolderOpen, labels.getString("projectsDesc"), labels.getString("projectsGuide"))
+            stepHint(labels.getString("projectsGuide"))
             content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
             projectEntries(model, rows, labels)
         }
@@ -470,7 +459,7 @@ private fun CalendarColumn(title: String, modifier: Modifier = Modifier, content
     val shape = Corners.controlShape
     Column(modifier.fillMaxWidth().heightIn(min = 140.dp).flatCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = c.secondaryText)
+        SheetLabel(title)
         content()
     }
 }

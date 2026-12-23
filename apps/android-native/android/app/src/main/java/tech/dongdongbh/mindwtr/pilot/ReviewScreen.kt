@@ -384,7 +384,7 @@ internal fun ReviewLater(model: InboxViewModel, item: JSONObject, list: String) 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (weekly) 4.dp else 0.dp)) {
         FoldChevron(expanded, c.secondaryText, if (weekly) 14.dp else 16.dp)
         val text = item.getString("label")
-        if (weekly) Text(text.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
+        if (weekly) SheetLabel(text)
         else Text(text, style = rnText(13, 500), color = c.secondaryText)
     }
 }

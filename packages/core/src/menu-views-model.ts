@@ -146,15 +146,11 @@ export type WaitingViewModel = {
     personOffered: boolean;
 
     person: string;
-    count: number;
-    withDeadlineCount: number;
     deferredProjects: Project[];
     deferred: DeferredProjectsSection | null;
 
     showEmptyState: boolean;
     labels: {
-        count: string;
-        withDeadline: string;
         filter: string;
         all: string;
         clear: string;
@@ -197,14 +193,10 @@ export function buildWaitingViewModel(input: {
         people,
         personOffered,
         person: effectivePerson,
-        count: tasks.length,
-        withDeadlineCount: tasks.filter((task) => task.dueDate).length,
         deferredProjects,
         deferred: buildDeferredProjectsSection(deferredProjects, input.areaById, t),
         showEmptyState: tasks.length === 0 && deferredProjects.length === 0,
         labels: {
-            count: t('waiting.count'),
-            withDeadline: t('waiting.withDeadline'),
             filter: t('process.delegateWhoLabel'),
             all: t('common.all'),
             clear: t('common.clear'),
@@ -300,8 +292,6 @@ export type SomedayViewModel = {
     effectiveSortBy: TaskSortBy;
     sortOptions: TaskSortBy[];
     sections: ViewSectionDefinition[];
-    ideasCount: number;
-    inProjectsCount: number;
     deferredProjects: Project[];
 
     deferred: DeferredProjectsSection | null;
@@ -310,8 +300,6 @@ export type SomedayViewModel = {
     showEmptyState: boolean;
     empty: { message: string; hint: string; actionLabel: string | null };
     labels: {
-        ideas: string;
-        inProjects: string;
         emptyTitle: string;
         emptyHint: string;
         filters: string;
@@ -415,16 +403,12 @@ export function buildSomedayViewModel(input: {
         effectiveSortBy,
         sortOptions,
         sections,
-        ideasCount: input.tasks.length,
-        inProjectsCount: input.tasks.filter((task) => task.projectId).length,
         deferredProjects,
         deferred: projectsInGroups ? null : buildDeferredProjectsSection(deferredProjects, input.areaById, t),
         canAddTaskToGroup: input.groupBy === 'viewSection',
         showEmptyState: filteredEmpty || (rowCount === 0 && deferredProjects.length === 0),
         empty: filterSummary.empty,
         labels: {
-            ideas: t('someday.ideas'),
-            inProjects: t('someday.inProjects'),
             emptyTitle: filterSummary.empty.message,
             emptyHint: filterSummary.empty.hint,
             filters: tFallback(t, 'filters.title', 'Filters'),
@@ -735,7 +719,7 @@ export function getTaskListHeaderText(input: {
 
         clear: tFallback(t, 'filters.clear', t('common.clear')),
 
-        activeFilters: `${filters} · ${input.filterActiveCount}`,
+        activeFilters: `${filters} (${input.filterActiveCount})`,
         sortAccessibilityLabel: `${sort}: ${input.sortByLabel}`,
         groupValue,
         groupAccessibilityLabel: `${group}: ${groupValue}`,

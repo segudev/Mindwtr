@@ -269,7 +269,7 @@ export type NativeCalendarView = {
         }
         | {
             mode: 'schedule';
-            planning: { title: string; subtitle: string } | null;
+            planning: { title: string } | null;
             empty: string | null;
         };
     total: number;
@@ -733,7 +733,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             for (const group of groups) {
                 for (const [index, marker] of group.markers.entries()) {
                     const projected = isProjectedRecurringTask(marker.task);
-                    const detail = `${formatDate(marker.start, 'p')} · ${t('calendar.due')}`;
+                    const detail = `${t('calendar.due')} ${formatDate(marker.start, 'p')}`;
                     const title = getCalendarItemTitle(marker, projectedLabel, formatDate);
                     entries.push({ type: 'item', dayKey: dayKey(date), lane: 'deadlineMarker', item: item(null, {
                         id: marker.id, kind: 'deadline', title, detail, projected, pressable: !projected,
@@ -956,7 +956,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             for (const task of planning) entries.push(scheduleRow(task, 'planning'));
             content = {
                 mode: 'schedule',
-                planning: planning.length > 0 ? { title: screen.planningTitle, subtitle: dateLabels.planning } : null,
+                planning: planning.length > 0 ? { title: screen.planningTitle } : null,
                 empty: sections.length === 0 && planning.length === 0 ? screen.noTasks : null,
             };
         }
@@ -1021,7 +1021,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
                 start: formatCalendarComposerClockValue(state.startTimeValue, state.startAt, ctx.formatDate),
                 end: formatCalendarComposerClockValue(state.endTimeValue, state.startAt ? new Date(state.startAt.getTime() + state.durationMinutes * 60_000) : null, ctx.formatDate),
             },
-            text: getCalendarComposerText(ctx.t, ctx.flags),
+            text: getCalendarComposerText(ctx.t),
             dateLabel: ctx.dates.shortDate(state.date),
             placeholders: getCalendarComposerPlaceholders(ctx.formatDate),
             durations: CALENDAR_TIME_ESTIMATE_OPTIONS.map((option) => ({

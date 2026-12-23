@@ -285,7 +285,7 @@ export type NativeWeeklyReview = {
     next: { label: string; checkpoint: string } | null;
 
     finish: { label: string; shareLabel: string; lastReviewKey: string; lastReviewAt: string } | null;
-    labels: WeeklyReviewLabels & { reactivate: string; details: string; groupByProject: string; groupByArea: string; closeLabel: string; processInbox: string; inboxHint: string; mindSweep: string; mindSweepTitle: string; mindSweepIntro: string };
+    labels: WeeklyReviewLabels & { reactivate: string; details: string; groupByProject: string; groupByArea: string; closeLabel: string; processInbox: string; mindSweep: string; mindSweepTitle: string; mindSweepIntro: string };
     content:
         | { step: 'inbox'; countLabel: string | null; empty: string | null }
 
@@ -322,7 +322,6 @@ export type NativeDailyReview = {
     checkpoint: string;
     storageKey: string;
     resumed: boolean;
-    title: string;
     step: { id: DailyReviewStepId; title: string; description: string; label: string };
     back: { label: string; checkpoint: string | null } | null;
     next: { label: string; checkpoint: string } | null;
@@ -859,7 +858,6 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
                     reactivate: t('projects.reactivate'), details: t('list.details'), groupByProject: t('list.groupByProject'), groupByArea: t('list.groupByArea'),
                     closeLabel: tFallback(t, 'common.close', 'Close'),
                     processInbox: t('inbox.processButton'),
-                    inboxHint: t('dailyReview.inboxDesc'),
                     mindSweep: t('mindSweep.launchButton'),
                     mindSweepTitle: t('mindSweep.title'),
                     mindSweepIntro: t('mindSweep.intro'),
@@ -986,7 +984,6 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
             return {
                 checkpoint: at(step),
                 resumed,
-                title: text.title,
                 step: {
                     id: step,
                     title: current?.title ?? text.completeTitle,
