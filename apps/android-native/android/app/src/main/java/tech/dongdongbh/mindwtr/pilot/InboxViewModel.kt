@@ -703,13 +703,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (finished.begin(id, taskRevision)) sendCompletion(id, taskRevision, askNext, inboxFeedback)
     }
 
-    internal fun completeSaved(id: String, inboxFeedback: Boolean) {
-        var revision: String? = null
-        val sent = tryPerform(finished = {
-            val saved = revision
-            if (saved != null && finished.edited(id, saved)) sendCompletion(id, saved, askNext = true, inboxFeedback) else finished.drop(id)
-        }) { runtime -> revision = runtime.taskView(JSONObject().put("id", id).put("offset", 0).put("limit", 1).toString()).getString("taskRevision") }
-        if (!sent) finished.drop(id)
+    internal fun completeSaved(id: String, revision: String, inboxFeedback: Boolean) {
+        if (finished.edited(id, revision)) sendCompletion(id, revision, askNext = true, inboxFeedback) else finished.drop(id)
     }
 
     private fun sendCompletion(id: String, taskRevision: String, askNext: Boolean, inboxFeedback: Boolean) {
@@ -1144,7 +1139,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
         if (editor?.checklistAdd?.isNotBlank() == true) submitChecklistAdd()
         val current = editor ?: return
-        if (current.waiting || editsPending) { saveQueued = true; return }
+        if (current.waitForSave(staysOpen && pendingSave != null)) { saveQueued = true; return }
         if (!current.unsaved) { closeEditor(); return }
         if (failedAction != null && failedAction != saveDraftAction(current)) return taskCard.failed()
         if (busy) { saveQueued = true; return }
@@ -1178,7 +1173,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val previewCompletion = owner?.previewCompletionSeq != null
         val keep = staysOpen
         perform(action) { runtime ->
-            try {
+            val receipt = try {
                 runtime.saveTaskDraft(action.id, draftJson(action.base), draftJson(action.patch), action.title, action.attachments, action.requestId)
             } catch (failure: Exception) {
                 if (UPDATE_REFUSALS.any { failure.message?.startsWith(it) == true }) ui {
@@ -1196,13 +1191,17 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     Log.i(CoreHost.TAG, "Native Android Preview task completion saved releaseCheck=v1.3.9/preview-mark-done platform=android outcome=saved")
                 }
             }
-            val fresh = if (!keep) null else runCatching { withView(runtime, TaskEditor.open(readEditor(runtime, action.id), "task")) }.getOrNull()
+            val fresh = if (keep && owner != null) owner.afterWrite(receipt, action) {
+                withView(runtime, TaskEditor.open(readEditor(runtime, action.id), "task"))
+            } else null
             ui {
-                val open = editor
-                if (fresh != null && open != null) {
-                    pendingSave = null
-                    keepEditor(open.saved(fresh, action))
-                } else if (!previewCompletion || open?.session == owner?.session) {
+                val open = editor ?: return@ui
+                if (open.session != owner?.session) return@ui
+                taskCard.saved(action.id, receipt.optString("taskRevision", open.model.taskRevision))
+                pendingSave = null
+                if (keep) {
+                    keepEditor(open.saved(fresh ?: return@ui, action))
+                } else {
                     editorMenu.saved(action.id)
                     closeEditor(settle = false)
                 }

@@ -1533,8 +1533,8 @@ export function createNativeHostContract(options: {
     const saveDraftWithoutRequest = async (
         id: string,
         key: string,
-        write: () => Promise<NativeHostResult<{ id: string; draft: TaskDraft }> | NativeUnsavedWrite<{ id: string; draft: TaskDraft }>>,
-    ): Promise<NativeHostResult<{ id: string; draft: TaskDraft }>> => {
+        write: () => Promise<NativeHostResult<{ id: string; draft: TaskDraft; taskRevision: string }> | NativeUnsavedWrite<{ id: string; draft: TaskDraft; taskRevision: string }>>,
+    ): Promise<NativeHostResult<{ id: string; draft: TaskDraft; taskRevision: string }>> => {
         const lastSave = draftSaves.get(id);
         if (lastSave && lastSave.task !== useTaskStore.getState()._tasksById.get(id)) draftSaves.delete(id);
         if (draftSaves.get(id)?.key !== key) {
@@ -1554,7 +1554,7 @@ export function createNativeHostContract(options: {
         const saved = await save();
         if (!saved.ok) return saved;
         const task = useTaskStore.getState()._tasksById.get(id);
-        return task ? { ok: true, value: { id, draft: createTaskDraft(task) } } : fail('TASK_NOT_FOUND', 'Task not found');
+        return task ? { ok: true, value: { id, draft: createTaskDraft(task), taskRevision: taskRevisionOf(task) } } : fail('TASK_NOT_FOUND', 'Task not found');
     };
 
     const receipts = createNativeRequestReceipts({
@@ -2725,7 +2725,7 @@ export function createNativeHostContract(options: {
             attachments?: { base: Attachment[]; value: Attachment[] };
             requestId?: string;
             mergeSyncedChanges?: boolean;
-        }): Promise<NativeHostResult<{ id: string; draft: TaskDraft }>> {
+        }): Promise<NativeHostResult<{ id: string; draft: TaskDraft; taskRevision: string }>> {
             const ready = readiness();
             if (!ready.ok) return ready;
             if (!input || typeof input.id !== 'string' || !input.id.trim()) return fail('INVALID_INPUT', 'Task ID is required');
@@ -2776,7 +2776,7 @@ export function createNativeHostContract(options: {
 
             const payload = JSON.stringify(['saveTaskDraft', input.id, input.base, input.patch, checklistHalf ?? null,
                 ...(attachmentsHalf ? [attachmentsHalf] : []), ...(merging ? [{ mergeSyncedChanges: true }] : [])]);
-            const write = async (): Promise<NativeHostResult<{ id: string; draft: TaskDraft }> | NativeUnsavedWrite<{ id: string; draft: TaskDraft }>> => {
+            const write = async (): Promise<NativeHostResult<{ id: string; draft: TaskDraft; taskRevision: string }> | NativeUnsavedWrite<{ id: string; draft: TaskDraft; taskRevision: string }>> => {
                 const state = useTaskStore.getState();
                 const task = state._tasksById.get(input.id);
                 if (!task || task.deletedAt) return fail('TASK_NOT_FOUND', 'Task not found');
@@ -2882,7 +2882,7 @@ export function createNativeHostContract(options: {
                         : task.attachments,
                 }, task);
                 if (!updates) return fail('INVALID_INPUT', 'title must not be blank');
-                if (Object.keys(updates).length === 0) return { ok: true, value: { id: input.id, draft: current } };
+                if (Object.keys(updates).length === 0) return { ok: true, value: { id: input.id, draft: current, taskRevision: taskRevisionOf(task) } };
                 const landed = await runStoreWrite(() => useTaskStore.getState().updateTask(input.id, updates));
                 if (conflicts.length > 0) {
 
@@ -2891,7 +2891,8 @@ export function createNativeHostContract(options: {
                         context: { releaseCheck: 'v1.3.8/native-draft-merge', fields: [...conflicts].sort().join(',') },
                     });
                 }
-                return settleWrite(landed, { id: input.id, draft: createTaskDraft(useTaskStore.getState()._tasksById.get(input.id) ?? task) });
+                const written = useTaskStore.getState()._tasksById.get(input.id) ?? task;
+                return settleWrite(landed, { id: input.id, draft: createTaskDraft(written), taskRevision: taskRevisionOf(written) });
             };
             const result = withoutRequest ? await saveDraftWithoutRequest(input.id, payload, write) : await receipts.run(input.requestId, payload, write);
             if (result.ok && !focusedBefore && useTaskStore.getState()._tasksById.get(input.id)?.isFocusedToday) {
