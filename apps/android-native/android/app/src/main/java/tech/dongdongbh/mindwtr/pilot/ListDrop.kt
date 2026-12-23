@@ -48,6 +48,11 @@ internal fun InsertionPlace.holds(rows: List<DropRow>) = rows.any { it.key == ke
 internal fun liftHolds(seen: Map<String, Any?>, now: Map<String, DragEntry<*>>) = seen.all { (key, was) -> now[key]?.seen == was }
 
 /** A selection moves whole or not at all: rows of another list, like Later, cannot go to the same place. */
+internal fun incompleteSelection(entries: List<DragEntry<*>>, selected: Set<String>): Boolean {
+    val loaded = entries.mapNotNullTo(HashSet()) { if (it.task != null) it.row?.id else null }
+    return !loaded.containsAll(selected)
+}
+
 internal fun mixedSelection(entries: List<DragEntry<*>>, list: String, picked: (DropRow) -> Boolean) =
     entries.any { it.task != null && it.row != null && it.row.list != list && picked(it.row) }
 

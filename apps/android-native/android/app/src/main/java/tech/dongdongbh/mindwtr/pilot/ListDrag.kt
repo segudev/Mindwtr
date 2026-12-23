@@ -212,10 +212,16 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
             moving.associate { it.key to byKey[it.key]?.seen }, source.revision, info?.size ?: 0, start, topOf(entry.key) ?: 0, (info?.index ?: 0) - shown().indexOfFirst { it.key == entry.key })
     }
 
-    fun mixed(entry: DragEntry<T>, row: DropRow): Boolean {
-        val mixed = stacked(entry, row) && mixedSelection(entries, row.list, source!!::picked)
-        if (mixed) menu.shell.showToast(null, t("things.moveMixed"), "error")
-        return mixed
+    fun blockedSelection(entry: DragEntry<T>, row: DropRow): Boolean {
+        if (!stacked(entry, row)) return false
+        val from = source!!
+        val message = when {
+            mixedSelection(entries, row.list, from::picked) -> "things.moveMixed"
+            !from.except && incompleteSelection(entries, from.selected) -> "things.dropFailed"
+            else -> return false
+        }
+        menu.shell.showToast(null, t(message), "error")
+        return true
     }
 
     /** Select All also moves rows that are not loaded, so only an unchanged list is known to be what the user saw. */
@@ -308,7 +314,7 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
             val place = neighbourPlace(rows, row, moving, down, ordered(row))?.takeIf { allowed(row, moving, it) } ?: continue
             add(CustomAccessibilityAction(t(label)) {
                 val free = menu.idle && pending == null && lift == null
-                if (free && !mixed(entry, row)) drop(carry(entry, row), place)
+                if (free && !blockedSelection(entry, row)) drop(carry(entry, row), place)
                 free
             })
         }
@@ -497,7 +503,7 @@ internal fun <T> DragList(
                 }
                 return@awaitEachGesture
             }
-            if (sliding == null && drag.mixed(entry, hit.row)) return@awaitEachGesture swallowGesture()
+            if (sliding == null && drag.blockedSelection(entry, hit.row)) return@awaitEachGesture swallowGesture()
             val item = if (sliding == null) drag.carry(entry, hit.row, down.position) else null
             drag.lift = item
             drag.slide = sliding

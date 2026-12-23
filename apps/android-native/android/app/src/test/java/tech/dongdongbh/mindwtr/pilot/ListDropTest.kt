@@ -125,6 +125,12 @@ class ListDropTest {
         assertNull(followedPlace(rows, 0f, 50, 50, open, setOf("a"), place) { false })
     }
 
+    @Test fun aRangeExtendingPastTheLoadedPageCannotMoveInPart() {
+        val page = listOf(held("a", list = "project:p"), held("b", list = "project:p"))
+        assertTrue(incompleteSelection(page, setOf("a", "b", "unloaded")))
+        assertFalse(incompleteSelection(page, setOf("a", "b")))
+    }
+
     @Test fun aSelectionOfCurrentAndLaterTasksIsNotLifted() {
         val entries = listOf(held("a", list = "project:p"), held("b", list = "project:p"), held("l", list = "later:p"),
             DragEntry("h", "h", DropRow("h", "headings:p", "main", "h")))
