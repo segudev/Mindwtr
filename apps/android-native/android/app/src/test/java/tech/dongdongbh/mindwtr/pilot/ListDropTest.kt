@@ -70,6 +70,44 @@ class ListDropTest {
         assertNull(neighbourPlace(rows, second, setOf("q", "r"), true, true))
     }
 
+    @Test fun todayCommandsSelectTheRowAndStepOnlyToAllowedNeighbours() {
+        val a = DropRow("a", "today", "main", "a")
+        val b = DropRow("b", "today", "main", "b")
+        val evening = DropRow("target:evening", "today", "evening")
+        val rows = listOf(a, b, evening)
+        val sent = mutableListOf<InsertionPlace>()
+        var selected = false
+        fun commands(manual: Boolean, cross: Boolean, editable: Boolean = true) = rowCommands(
+            RowActions(select = { selected = true }),
+            DragSource(rows, "1", "today", manual, cross).rowSteps(rows, b, setOf(b.key), true, { it }, sent::add),
+            editable, picked = false)
+        val locked = commands(manual = true, cross = true, editable = false)
+        assertNull(locked.select)
+        assertTrue(locked.steps.isEmpty())
+        val sorted = commands(manual = false, cross = true)
+        sorted.select!!.invoke()
+        assertTrue(selected)
+        assertTrue(sent.isEmpty())
+        assertTrue(sorted.steps.single().action())
+        assertEquals(InsertionPlace("today", "evening", null, true, evening.key), sent.single())
+        assertTrue(commands(manual = true, cross = false).steps.single().action())
+        assertEquals(InsertionPlace("today", "main", a.id, false, a.key), sent.last())
+        assertTrue(commands(manual = false, cross = false).steps.isEmpty())
+    }
+
+    @Test fun onlyPickedRowsCanMoveTheSelectionAndItsMembersAreSkipped() {
+        val rows = listOf("a", "b", "c").map { DropRow(it, "inbox", "main", it) }
+        val sent = mutableListOf<InsertionPlace>()
+        val source = DragSource(rows, "1", "inbox", manual = true, cross = false)
+        val steps = source.rowSteps(rows, rows.first(), setOf("a", "b"), true, { it }, sent::add)
+        val bulk = RowActions(selecting = true, select = { error("must not start another selection") })
+        assertTrue(rowCommands(bulk, steps, editable = true, picked = false).steps.isEmpty())
+        val commands = rowCommands(bulk, steps, editable = true, picked = true)
+        assertNull(commands.select)
+        assertTrue(commands.steps.single().action())
+        assertEquals(InsertionPlace("inbox", "main", "c", true, "c"), sent.single())
+    }
+
     @Test fun reversingASlidePreservesPriorSelectionsAndSelectAllExclusions() {
         val ids = listOf("a", "b", "c", "d")
         assertEquals(ids.toSet(), slideIds(ids, "b", "d", setOf("a"), false))

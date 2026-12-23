@@ -77,7 +77,11 @@ internal class ListDropTargets(private val scroll: LazyListState) {
     }
 }
 
-internal data class DragActions(val moves: List<CustomAccessibilityAction>, val picked: Boolean?)
+internal data class DragActions(
+    val steps: List<CustomAccessibilityAction> = emptyList(),
+    val moves: List<CustomAccessibilityAction> = emptyList(),
+    val picked: Boolean? = null,
+)
 internal val LocalDragActions = compositionLocalOf<DragActions?> { null }
 
 // The row in the hand: the lifted card behind it paints its background.
@@ -166,6 +170,8 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
         set(value) { sliding = value }
     val pending get() = sent?.takeIf { it.version === source?.version }
 
+    fun free(model: InboxViewModel) = menu.idle && model.taskCard.open == null && pending == null && lift == null && slide == null
+
     fun visible() = scroll.layoutInfo.run {
         visibleItemsInfo.mapNotNull { info -> byKey[info.key]?.row?.let { RowBounds(it, info.offset - viewportStartOffset, info.size) } }
     }
@@ -227,13 +233,8 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     /** Select All also moves rows that are not loaded, so only an unchanged list is known to be what the user saw. */
     fun unchanged(item: Lift<T>) = liftHolds(item.seen, byKey) && (!item.except || item.revision == source?.revision)
 
-    private fun ordered(row: DropRow) = byKey[row.key]?.task == null || source!!.manual
-
-    private fun allowed(row: DropRow, moving: Set<String>, target: InsertionPlace): Boolean = when {
-        row.list != target.list || target.key in moving -> false
-        row.group == target.group -> ordered(row) || moving.size > 1
-        else -> byKey[row.key]?.task == null || source!!.cross
-    }
+    private fun allowed(row: DropRow, moving: Set<String>, target: InsertionPlace) =
+        source?.allows(row, moving, target, byKey[row.key]?.task != null) == true
 
     private fun put(item: Lift<T>, place: InsertionPlace?) {
         if (item.place == place) return
@@ -306,29 +307,50 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
             (folded == null || it.row?.list != folded || it.row.group !in groups) }
     }
 
-    fun moves(model: InboxViewModel, entry: DragEntry<T>): List<CustomAccessibilityAction> = buildList {
-        val row = entry.row ?: return@buildList
-        val id = row.id ?: return@buildList
-        val moving = carried(entry, row).mapTo(HashSet()) { it.key }
-        for ((label, down) in listOf("things.moveUp" to false, "things.moveDown" to true)) {
-            val place = neighbourPlace(rows, row, moving, down, ordered(row))?.takeIf { allowed(row, moving, it) } ?: continue
-            add(CustomAccessibilityAction(t(label)) {
-                val free = menu.idle && pending == null && lift == null
-                if (free && !blockedSelection(entry, row)) drop(carry(entry, row), place)
-                free
-            })
-        }
-        if (row.key.startsWith("project:")) add(CustomAccessibilityAction(t("things.moveArea")) { model.openAreaMove(id); true })
+    fun moves(model: InboxViewModel, entry: DragEntry<T>): DragActions {
+        val row = entry.row ?: return DragActions()
+        val id = row.id ?: return DragActions()
         val source = source!!
-        if (entry.task != null && source.manual && source.bulk == null && row.list == source.list && row.list.startsWith("project:") && row.group in source.create)
-            add(CustomAccessibilityAction(t("things.newHeadingAbove")) {
-                model.openPlacedHeading(row.list.removePrefix("project:"), placeRequest(row.list, source.revision, row.group, id, false))
+        val moving = carried(entry, row).mapTo(HashSet()) { it.key }
+        val steps = source.rowSteps(rows, row, moving, task = entry.task != null) { place ->
+            val current = this.source
+            if (!free(model) || current == null || current.version != source.version || current.bulk !== source.bulk ||
+                byKey[entry.key]?.seen != entry.seen || entry.task?.let { model.finished.ticked(it) } != null || blockedSelection(entry, row)) false
+            else {
+                drop(carry(entry, row), place)
                 true
-            })
-        entry.task?.let { task ->
-            add(CustomAccessibilityAction(t("things.move")) { model.openDestination(task); true })
-            add(CustomAccessibilityAction(t("things.when")) { model.openDates(task); true })
+            }
         }
+        val moves = buildList {
+            addAll(steps)
+            if (row.key.startsWith("project:")) add(CustomAccessibilityAction(t("things.moveArea")) { model.openAreaMove(id); true })
+            if (entry.task != null && source.manual && source.bulk == null && row.list == source.list && row.list.startsWith("project:") && row.group in source.create)
+                add(CustomAccessibilityAction(t("things.newHeadingAbove")) {
+                    model.openPlacedHeading(row.list.removePrefix("project:"), placeRequest(row.list, source.revision, row.group, id, false))
+                    true
+                })
+            entry.task?.let { task ->
+                add(CustomAccessibilityAction(t("things.move")) { model.openDestination(task); true })
+                add(CustomAccessibilityAction(t("things.when")) { model.openDates(task); true })
+            }
+        }
+        return DragActions(steps, moves)
+    }
+}
+
+private fun DragSource.allows(row: DropRow, moving: Set<String>, target: InsertionPlace, task: Boolean) = when {
+    row.list != target.list || target.key in moving -> false
+    row.group == target.group -> !task || manual || moving.size > 1
+    else -> !task || cross
+}
+
+internal fun DragSource.rowSteps(
+    rows: List<DropRow>, row: DropRow, moving: Set<String>, task: Boolean,
+    label: (String) -> String = ::t, move: (InsertionPlace) -> Boolean,
+): List<CustomAccessibilityAction> = buildList {
+    for ((key, down) in listOf("things.moveUp" to false, "things.moveDown" to true)) {
+        val place = neighbourPlace(rows, row, moving, down, !task || manual)?.takeIf { allows(row, moving, it, task) } ?: continue
+        add(CustomAccessibilityAction(label(key)) { move(place) })
     }
 }
 
@@ -469,7 +491,7 @@ internal fun <T> DragList(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val from = drag.source
-            if (from == null || down.isConsumed || !menu.idle || model.taskCard.open != null || drag.pending != null || drag.lift != null || drag.slide != null) return@awaitEachGesture
+            if (from == null || down.isConsumed || !drag.free(model)) return@awaitEachGesture
             val hit = drag.visible().firstOrNull { down.position.y >= it.top && down.position.y < it.top + it.height } ?: return@awaitEachGesture
             val entry = drag.byKey[hit.row.key] ?: return@awaitEachGesture
             val id = hit.row.id ?: return@awaitEachGesture
@@ -573,9 +595,9 @@ internal fun <T> DragList(
                     if (item != null && entry.key == item.entry.key) {
                         Spacer(Modifier.fillMaxWidth().height(with(density) { item.height.toDp() }))
                     } else {
-                        val actions = remember(source?.version, source?.bulk, source?.manual, source?.cross, entries, entry) { if (source?.movable == true) drag.moves(model, entry) else emptyList() }
+                        val actions = remember(source?.version, source?.bulk, source?.manual, source?.cross, entries, entry) { if (source?.movable == true) drag.moves(model, entry) else DragActions() }
                         val picked by remember(slide, row?.id) { derivedStateOf { slide?.let { (row?.id in it.current) != it.source.except } } }
-                        CompositionLocalProvider(LocalDragActions provides if (row?.id != null && (source?.movable == true || slide != null)) DragActions(actions, picked) else null) {
+                        CompositionLocalProvider(LocalDragActions provides if (row?.id != null && (source?.movable == true || slide != null)) actions.copy(picked = picked) else null) {
                             content(entry.value)
                         }
                     }
