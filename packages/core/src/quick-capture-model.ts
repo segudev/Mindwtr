@@ -1,4 +1,3 @@
-import { compareAreasByOrder } from './task-utils';
 import { isCaptureDestinationAvailable, resolveCaptureDestination, type CaptureDestination, type CaptureDestinationSnapshot } from './capture-destination';
 import { DEFAULT_PROJECT_COLOR } from './color-constants';
 
@@ -20,7 +19,6 @@ import { getQuickDate, hasTimeComponent, isQuickDatePresetSelected, safeParseDat
 import { canStarNewCapture } from './focus-star';
 import { formatFocusTaskLimitText, normalizeFocusTaskLimit } from './focus-utils';
 import { tFallback, type TranslateFn } from './i18n';
-import { groupProjectsForPicker, isSelectableProjectForTaskAssignment } from './project-utils';
 import { buildQuickAddPreviewEntries, formatQuickAddHelp, parseQuickAdd, splitQuickAddBulkLines, type QuickAddParseOptions, type QuickAddPreviewEntry } from './quick-add';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import type { StoreActionResult } from './store-types';
@@ -839,31 +837,6 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
         },
         addAnother: { label: copy.addAnother, value: options.addAnother, edit: { type: 'setAddAnother', value: !options.addAnother } },
         failureNotices: { save: getQuickCaptureAddFailedNotice(t), lines: getQuickCaptureBulkFailedNotice(t) },
-    };
-}
-
-export function buildQuickCaptureDestinationPicker(text: string, options: QuickCaptureOptions, context: QuickCaptureContext, query: string) {
-    const selected = resolveQuickCaptureDestination(text, options, context).destination;
-    const filter = query.trim().toLowerCase();
-    const choice = (destination: CaptureDestination, label: string, group: 'area' | 'project' | 'deferred') => ({
-        id: destination.kind === 'none' ? '' : destination.id, label, group,
-        selected: destination.kind === selected.kind && destination.kind !== 'none' && selected.kind !== 'none' && destination.id === selected.id,
-        edit: { type: 'selectDestination' as const, destination },
-    });
-    const areas = context.areas.filter(area => !area.deletedAt && (!filter || area.name.toLowerCase().includes(filter))).sort(compareAreasByOrder);
-    const projects = context.projects.filter(project => isSelectableProjectForTaskAssignment(project)
-        && (!filter || project.title.toLowerCase().includes(filter)));
-    const { active, deferred } = groupProjectsForPicker(projects, context.areas);
-    return {
-        title: tFallback(context.t, 'task.destination', 'Destination'),
-        placeholder: tFallback(context.t, 'common.search', 'Search'),
-        none: { label: tFallback(context.t, 'common.none', 'None'), selected: selected.kind === 'none',
-            edit: { type: 'selectDestination' as const, destination: { kind: 'none' as const } } },
-        items: [
-            ...areas.map(area => choice({ kind: 'area', id: area.id }, area.name, 'area')),
-            ...active.map(project => choice({ kind: 'project', id: project.id }, project.title, 'project')),
-            ...deferred.map(project => choice({ kind: 'project', id: project.id }, project.title, 'deferred')),
-        ],
     };
 }
 

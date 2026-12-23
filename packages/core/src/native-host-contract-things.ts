@@ -11,9 +11,12 @@ import { fail, isObjectRecord, isPaging, isText, paramsKey, type MenuViewDeps, t
 import type { createQuickCaptureMethods, NativeQuickCaptureView } from './native-host-contract-quick-capture';
 import { buildNativeAreaActions } from './native-host-contract-settings';
 import { createQuickCaptureOptions, resolveQuickCaptureDefaultAreaId } from './quick-capture-model';
+import { groupProjectsForPicker, isSelectableProjectForTaskAssignment } from './project-utils';
 import { isProjectedRecurringTask } from './recurrence';
 import { useTaskStore } from './store';
+import type { TaskMoveDestination } from './task-container-rules';
 import type { TaskRowMetaInput } from './task-row-meta';
+import { compareAreasByOrder } from './task-utils';
 import { createThingsListContext, getThingsAreaId, getThingsCreateDefaults, getThingsUpcomingDay, isProjectLaterOrSomeday, isTaskLaterOrSomeday } from './things-lists';
 import { buildThingsListContent, buildThingsListViewModel, type ThingsGroup, type ThingsListContent, type ThingsListInput } from './things-lists-model';
 import type { Area, Project, Task } from './types';
@@ -22,6 +25,13 @@ export const THINGS_LISTS = ['today', 'upcoming', 'anytime'] as const;
 export type NativeThingsList = typeof THINGS_LISTS[number] | `area:${string}`;
 
 export type NativeThingsArea = { id: string; name: string; color: string | null; icon: string | null };
+
+/** Where a task can go. Projects come in area order, unfiled ones after, someday and waiting ones last. */
+export type NativeDestinationPicker = {
+    selected: TaskMoveDestination | null;
+    areas: NativeThingsArea[];
+    projects: { areaId: string | null; deferred: boolean; project: NativeListedProjectRow }[];
+};
 
 type RowContext = Pick<TaskRowMetaInput, 'hideProjectMeta' | 'hideAreaMeta' | 'hideStartedDay'>;
 
@@ -167,6 +177,28 @@ export function createThingsMethods(deps: ThingsDeps) {
             const count = rows.length - 1;
             const countLabel = count === 1 ? en['things.oneResult'] : en['things.results'].replace('{{count}}', String(count));
             return { ok: true, value: { rows, countLabel } };
+        },
+
+        getDestinationPicker(input: { taskId?: string }): NativeHostResult<NativeDestinationPicker> {
+            const ready = deps.readiness();
+            if (!ready.ok) return ready;
+            if (!isObjectRecord(input) || (input.taskId !== undefined && !isText(input.taskId))) return fail('INVALID_INPUT', 'A task ID must be text');
+            const state = useTaskStore.getState();
+            const task = input.taskId === undefined ? null : state._tasksById.get(input.taskId);
+            if (input.taskId !== undefined && (!task || task.deletedAt)) return fail('INVALID_INPUT', 'Task not found');
+            const areas = state.areas.filter(area => !area.deletedAt).sort(compareAreasByOrder);
+            const areaIds = new Set(areas.map(area => area.id));
+            const { active, deferred } = groupProjectsForPicker(state.projects.filter(isSelectableProjectForTaskAssignment), areas);
+            const projectRow = deps.projectRow(new Date());
+            const row = (later: boolean) => (project: Project) => ({
+                areaId: project.areaId && areaIds.has(project.areaId) ? project.areaId : null, deferred: later, project: projectRow(project),
+            });
+            return { ok: true, value: {
+                selected: !task ? null : task.projectId ? { kind: 'project', id: task.projectId }
+                    : task.areaId ? { kind: 'area', id: task.areaId } : { kind: 'none' },
+                areas: areas.map(area => toNativeThingsArea(area, deps.themePreset())),
+                projects: [...active.map(row(false)), ...deferred.map(row(true))],
+            } };
         },
 
         getThingsListView(input: PageInput & { list: NativeThingsList; calendar?: NativeCalendarFeed; collapsedGroupIds?: string[] }): NativeHostResult<ThingsView> {

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,9 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun ProjectPie(row: ProjectRow, size: Dp) {
+internal fun ProjectPie(row: ProjectRow, size: Dp, tint: Color? = null) {
     val theme = LocalTheme.current
-    val color = theme.identityColorOrNull(row.color) ?: theme.colors.text
+    val color = tint ?: theme.identityColorOrNull(row.color) ?: theme.colors.text
     val fraction = if (motionOn()) animateFloatAsState(row.fraction, Motion.spec(Motion.SLOW), label = "progress") else rememberUpdatedState(row.fraction)
     Canvas(Modifier.size(size)) {
         val unit = this.size.minDimension / 16f

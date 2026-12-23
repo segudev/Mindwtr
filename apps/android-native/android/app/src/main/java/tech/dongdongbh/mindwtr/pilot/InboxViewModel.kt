@@ -236,8 +236,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     internal var statusMenu by mutableStateOf<RowStatusMenu?>(null); private set
 
     var destinationFor by mutableStateOf<TaskRow?>(null); private set
-    var destinationQuery by mutableStateOf(""); private set
-    var destinationPicker by mutableStateOf<JSONObject?>(null); private set
+    /** The last destination list read, and the task it was read for. */
+    internal var destinations by mutableStateOf<Pair<String?, JSONObject>?>(null); private set
 
     var datesSheet by mutableStateOf<JSONObject?>(null); private set
     private var datesFor: String? = null
@@ -327,6 +327,17 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         List(minOf(20, values.length())) { values.getString(it) }.filter { it.length <= 512 }
     }.getOrDefault(emptyList())
 
+    /** The projects, areas and tags last given to a task on this device, newest first, as "kind:value". */
+    var pickRecents by mutableStateOf(runCatching {
+        val values = JSONArray(prefs.getString("pick-recents-v1", "[]"))
+        List(values.length()) { values.getString(it) }
+    }.getOrDefault(emptyList())); private set
+
+    fun pickedRecently(key: String) {
+        pickRecents = recentPicks(pickRecents, key)
+        prefs.edit().putString("pick-recents-v1", JSONArray(pickRecents).toString()).apply()
+    }
+
     internal suspend fun captureAutocomplete(text: String, caret: Int, editing: Boolean): JSONObject? {
         val runtime = host ?: return null
         delay(120)
@@ -341,6 +352,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val key = project ?: item.getString("label")
         val recent = listOf(key) + titleRecents().filterNot { it.equals(key, ignoreCase = true) }
         prefs.edit().putString("title-recents-v1", JSONArray(recent.take(20)).toString()).apply()
+        pickedRecently(if (project != null) "project:$project" else "tag:#${key.trimStart('@', '#')}")
         if (!editing) {
             edit?.let(::editCapture)
         } else if (project != null) {
@@ -1482,29 +1494,14 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun openDestination(task: TaskRow) {
         statusMenu = null
         destinationFor = task
-        destinationQuery = ""
-        destinationPicker = null
-        readDestination()
     }
 
+    fun closeDestination() { destinationFor = null }
 
-    fun searchDestination(text: String) {
-        destinationQuery = text
-        readDestination()
-    }
-
-    fun closeDestination() {
-        destinationFor = null
-        destinationPicker = null
-    }
-
-    private fun readDestination() {
-        val task = destinationFor ?: return
-        val query = destinationQuery
-        background(listOf(Part.MenuDialog), { runtime -> runtime.menuRead("taskDestination", JSONObject().put("id", task.id).put("query", query).toString()) }) { reply, _ ->
-            if (destinationFor?.id == task.id && destinationQuery == query) destinationPicker = reply
+    fun readDestinations(taskId: String?) =
+        background(listOf(Part.MenuDialog), { runtime -> runtime.menuRead("destinations", JSONObject().apply { taskId?.let { put("taskId", it) } }.toString()) }) { reply, _ ->
+            destinations = taskId to reply
         }
-    }
 
 
     fun openDates(task: TaskRow) {
@@ -1589,9 +1586,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
     }
 
-    fun moveToDestination(destination: JSONObject) {
-        val task = destinationFor ?: return
-        closeDestination()
+    fun moveToDestination(task: TaskRow, destination: JSONObject) {
         menu.command("taskDestinationMove", JSONObject().put("id", task.id).put("taskRevision", task.taskRevision).put("destination", destination))
     }
 

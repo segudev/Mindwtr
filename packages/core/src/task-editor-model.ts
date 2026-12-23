@@ -757,7 +757,9 @@ export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorMod
                 value,
                 label: value ? formatTimeEstimateLabel(value, { t }) : t('common.none'),
             })),
-            projects: editorProjectOptions(filterProjectsBySelectedArea(input.projects, draft.areaId), input.areas, input.groupDeferredProjects === true),
+            // The native host picks an area or a project from one list, so an area must not hide other projects.
+            projects: input.groupDeferredProjects ? editorProjectOptions(input.projects, input.areas, true)
+                : editorProjectOptions(filterProjectsBySelectedArea(input.projects, draft.areaId), input.areas, false),
             sections: projectSections.map((section) => ({ id: section.id, title: section.title })),
             areas: input.areas.filter((area) => !area.deletedAt).sort(compareAreasByOrder)
                 .map((area) => ({ id: area.id, name: area.name, color: area.color ?? null })),

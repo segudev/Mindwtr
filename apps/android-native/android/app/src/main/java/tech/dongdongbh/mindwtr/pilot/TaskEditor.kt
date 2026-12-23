@@ -3,6 +3,7 @@ package tech.dongdongbh.mindwtr.pilot
 import androidx.compose.material3.Switch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -83,8 +84,6 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -181,7 +180,6 @@ class EditorModel(val source: String) {
 
     val timeEstimates = options.getJSONArray("timeEstimates").objects().map { it.getString("value") to it.getString("label") }
     val projects = options.getJSONArray("projects").objects().map { EditorChoice(it.getString("id"), it.getString("title"), it.menuText("areaId")) }
-    val deferredProjectIds = options.getJSONArray("projects").objects().filter { it.optBoolean("deferred") }.map { it.getString("id") }.toSet()
     val projectSections = options.getJSONArray("sections").objects().map { EditorChoice(it.getString("id"), it.getString("title")) }
     val areas = options.getJSONArray("areas").objects().map { EditorChoice(it.getString("id"), it.getString("name")) }
     val somedaySections = options.getJSONArray("somedaySections").objects().map {
@@ -544,14 +542,18 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
     var pickDate by rememberSaveable { mutableStateOf<String?>(null) }
     var pickTime by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val pickerOpen = picker != null || pickDate != null || pickTime != null
+    val panel = panelOf(picker)
+    val pickerOpen = (picker != null && picker !in INLINE_PICKERS) || pickDate != null || pickTime != null
     DisposableEffect(pickerOpen) { editorPickerOpen = pickerOpen; onDispose { editorPickerOpen = false } }
 
     val leave = {
         if (editor.readOnly || (!editor.dirty && !editsPending)) closeEditor()
         else saveEditor()
     }
-    BackHandler(enabled = !failed) { if (!busy && editor.previewCompletionSeq == null) leave() }
+    BackHandler(enabled = !failed) {
+        if (panel != null) picker = null
+        else if (!busy && editor.previewCompletionSeq == null) leave()
+    }
 
 
     val go = { target: JSONObject ->
@@ -634,7 +636,8 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
                         }
                     }
                 }
-                EditorBadges(editor, locked) { picker = it }
+                EditorBadges(editor, locked, panel) { picker = if (picker == it) null else it }
+                TaskPickerPanel(model, editor, picker, locked) { picker = it }
                 if (editor.view.showSomedaySection) SomedaySections(model, editor, locked)
                 val field = @Composable { id: String -> EditorField(model, editor, id, locked, { pickerReturn = null; picker = it }, { pickDate = it }, { pickTime = it }) }
                 ChecklistField(model, editor, locked, details = true, checklistFocusRequester)
@@ -659,8 +662,9 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
     }
 
     when (picker) {
-        "schedule", "sheet:startTime", "sheet:dueDate", "sheet:tags", "project", "area", "destination" ->
-            TaskPicker(model, editor, picker.orEmpty(), locked, { pickDate = it }, { pickerReturn = "schedule"; picker = it }) { picker = null }
+        in INLINE_PICKERS -> {}
+        "schedule", "sheet:startTime", "sheet:dueDate", "more:tags", "more:destination" ->
+            TaskPicker(model, editor, picker.orEmpty(), locked, { pickDate = it }, { pickerReturn = "schedule"; picker = it }) { picker = behind(picker) }
         "status" -> PickerDialog(t("taskEdit.statusLabel"), { picker = null },
             clear = { editFields(mapOf("status" to "inbox")) }, canClear = !locked && editor.text("status") != "inbox") {
             for (status in editor.view.statuses) PickerItem(t("status.$status"), selected = editor.text("status") == status) {
@@ -716,63 +720,75 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
 }
 
 
+/** These unfold under their chip. Their "More..." opens "more:tags" or "more:destination" as a sheet over the panel. */
+internal val INLINE_PICKERS = setOf("destination", "sheet:tags")
+
+internal fun panelOf(picker: String?): String? = when (picker) {
+    "destination", "more:destination" -> "destination"
+    "sheet:tags", "more:tags" -> "tags"
+    else -> null
+}
+
+/** What stays open when [picker] closes: a "More..." sheet returns to its panel. */
+internal fun behind(picker: String?): String? = when (picker) {
+    "more:destination" -> "destination"
+    "more:tags" -> "sheet:tags"
+    else -> null
+}
+
+private fun TaskEditor.destination() = when {
+    text("projectId").isNotEmpty() -> Destination("project", text("projectId"))
+    text("areaId").isNotEmpty() -> Destination("area", text("areaId"))
+    else -> Destination.NONE
+}
+
+private fun InboxViewModel.setDestination(to: Destination) =
+    editFields(if (to.kind == "project") mapOf("projectId" to to.id) else mapOf("projectId" to "", "areaId" to to.id))
+
+@Composable
+internal fun TaskPickerPanel(model: InboxViewModel, editor: TaskEditor, picker: String?, locked: Boolean, modifier: Modifier = Modifier, show: (String?) -> Unit) {
+    PickerPanel(panelOf(picker), modifier) { shown, live ->
+        if (shown == "destination") DestinationPanel(model, editor.destination(), live && !locked, { show("more:destination") }) { show(null); model.setDestination(it) }
+        else TagPanel(model, editor.tagTokens(), model.knownTags(), live && !locked, { show("more:tags") }) { token, _ -> model.toggleTag(token) }
+    }
+}
+
 @Composable
 internal fun TaskPicker(model: InboxViewModel, editor: TaskEditor, picker: String, locked: Boolean,
                         pickDate: (String) -> Unit, openPicker: (String) -> Unit, dismiss: () -> Unit) = with(model) {
-    val c = LocalTheme.current.colors
-    var destinationQuery by rememberSaveable(picker) { mutableStateOf("") }
     when (picker) {
         "schedule", "sheet:startTime", "sheet:dueDate" -> ScheduleSheet(model, editor, locked, picker == "sheet:dueDate", pickDate, openPicker, dismiss)
-        "sheet:tags" -> {
-            val sources = listOf("contexts", "tags").mapNotNull { id ->
-                suggestions[id]?.takeIf { it.text == editor.input(id) }
-            }
-            val options = sources.flatMap { it.browse }
-            UniversalTagPicker("editor", options.filter { it.selected }.map { it.token },
-                sources.flatMap { source -> source.quick.map { it.first } } + options.map { it.token },
-                locked || sources.size != 2, dismiss) { token, _ ->
-                // Contexts are tags in this fork: an @token is saved as its #token.
-                val tag = if (token.startsWith("@")) "#" + token.drop(1) else token
-                val source = suggestions.getValue("tags")
-                val option = source.browse.find { it.token == tag } ?: TokenBrowseOption(tag, false, tag)
-                editInput("tags", source.toggledToken(option))
-            }
-        }
-        "project", "area", "destination" -> PickerDialog(t(when (picker) {
-            "project" -> "taskEdit.projectLabel"
-            "area" -> "taskEdit.areaLabel"
-            else -> "task.destination"
-        }), dismiss, canClear = !locked && when (picker) {
-            "project" -> editor.text("projectId").isNotEmpty()
-            "area" -> editor.text("projectId").isEmpty() && editor.text("areaId").isNotEmpty()
-            else -> editor.text("projectId").isNotEmpty() || editor.text("areaId").isNotEmpty()
-        }, clear = {
-            editFields(if (picker == "project") mapOf("projectId" to "") else mapOf("projectId" to "", "areaId" to ""))
-            dismiss()
-        }, search = {
-            ModalInput(destinationQuery, t("common.search"), t("task.destination"), Modifier.testTag("editor-destination-search")) { destinationQuery = it }
-        }) {
-            val projectId = editor.text("projectId")
-            val areaId = editor.text("areaId")
-            val showAreas = picker != "project"
-            val showProjects = picker != "area"
-            if (showAreas && projectId.isNotEmpty()) {
-                Text(t("taskEdit.areaReplacesProject"), color = c.secondaryText, style = rnText(14, 400),
-                    modifier = Modifier.padding(14.dp))
-            }
-            val projects = editor.view.projects.filter { showProjects && destinationMatches(destinationQuery, it.title) }
-            val areas = editor.view.areas.filter { showAreas && destinationMatches(destinationQuery, it.title) }
-            val (deferred, active) = projects.partition { it.id in editor.view.deferredProjectIds }
-            if (showAreas && showProjects) PickerHeading(t("taskEdit.areaLabel"))
-            for (area in areas) PickerItem(area.title, selected = projectId.isEmpty() && areaId == area.id) { editFields(mapOf("projectId" to "", "areaId" to area.id)); dismiss() }
-            if (showAreas && showProjects) PickerHeading(t("nav.projects"))
-            for (project in active) PickerItem(project.title, "destination-project", selected = projectId == project.id) { editFields(mapOf("projectId" to project.id)); dismiss() }
-            if (deferred.isNotEmpty()) PickerHeading(t("projects.deferredSection"))
-            for (project in deferred) PickerItem(project.title, "destination-project", selected = projectId == project.id) { editFields(mapOf("projectId" to project.id)); dismiss() }
-            if (projects.isEmpty() && areas.isEmpty()) Text(t("common.noMatches"), style = rnText(16, 400), color = LocalTheme.current.colors.secondaryText,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        }
+        "more:tags" -> UniversalTagPicker("editor", editor.tagTokens(), knownTags(), locked, dismiss) { token, _ -> toggleTag(token) }
+        // The sheet has closed itself by the time it picks, so this second dismiss closes the panel behind it.
+        "more:destination" -> DestinationPicker(model, editor.destination(), !locked, dismiss) { dismiss(); setDestination(it) }
     }
+}
+
+/** The items of a core token field: commas split them, except inside quotes. */
+internal fun tokenItems(text: String): List<String> =
+    Regex("""\s*("(?:[^"]|"")*"|[^,]+)\s*(?:,|$)""").findAll(text).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toList()
+
+internal fun tokenOf(item: String): String = if (item.length > 1 && item.startsWith('"') && item.endsWith('"')) item.drop(1).dropLast(1).replace("\"\"", "\"") else item
+
+/** Contexts are tags in this fork, so one picker edits both fields. */
+private fun TaskEditor.tagTokens(): List<String> = (tokenItems(input("contexts")) + tokenItems(input("tags"))).map(::tokenOf).distinct()
+
+private fun InboxViewModel.knownTags(): List<String> {
+    val sources = listOf("contexts", "tags").map { suggestions[it] ?: return emptyList() }
+    return sources.flatMap { source -> source.quick.map { it.first } } + sources.flatMap { source -> source.browse.map { it.token } }
+}
+
+/** Works on the text the fields hold now, not on core's last answer, so quick taps and a quick close lose nothing. */
+private fun InboxViewModel.toggleTag(token: String) {
+    val editor = editor ?: return
+    val holders = listOf("contexts", "tags").filter { field -> tokenItems(editor.input(field)).any { tokenOf(it) == token } }
+    for (field in holders) editInput(field, tokenItems(editor.input(field)).filter { tokenOf(it) != token }.joinToString(", "))
+    if (holders.isNotEmpty()) return
+    // A new @token is saved as its #token.
+    val tag = if (token.startsWith("@")) "#" + token.drop(1) else token
+    val text = suggestions["tags"]?.browse?.find { it.token == tag }?.text ?: tag
+    editInput("tags", (tokenItems(editor.input("tags")) + text).joinToString(", "))
+    pickedRecently("tag:$tag")
 }
 
 
@@ -1545,10 +1561,9 @@ private fun DialogButton(text: String, description: String, on: Boolean, enabled
 }
 
 @Composable
-internal fun PickerDialog(title: String, dismiss: () -> Unit, search: (@Composable () -> Unit)? = null, clear: (() -> Unit)? = null, canClear: Boolean = true, items: @Composable ColumnScope.() -> Unit) {
+internal fun PickerDialog(title: String, dismiss: () -> Unit, clear: (() -> Unit)? = null, canClear: Boolean = true, items: @Composable ColumnScope.() -> Unit) {
     val c = LocalTheme.current.colors
     PickerSheet(title, dismiss, clear, canClear) {
-        search?.let { Box(Modifier.padding(bottom = 12.dp)) { it() } }
         val shape = Corners.controlShape
         Column(Modifier.heightIn(max = 360.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
             .verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = items)
@@ -1572,16 +1587,6 @@ internal fun PickerItem(text: String, tag: String? = null, description: String? 
         Text(text, style = rnText(16, 400), color = c.text, modifier = Modifier.weight(1f))
         if (selected == true) Icon(Lucide.Check, null, tint = c.tint, modifier = Modifier.size(16.dp))
     }
-}
-
-internal fun destinationMatches(query: String, title: String): Boolean {
-    val needle = query.trim().lowercase()
-    return needle.isEmpty() || title.trim().lowercase().contains(needle)
-}
-
-@Composable
-internal fun PickerHeading(text: String) {
-    Text(text, style = rnText(16, 700), color = LocalTheme.current.colors.secondaryText, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
 }
 
 private fun fieldLabel(id: String): String = when (id) {
@@ -1644,7 +1649,7 @@ private fun fieldBadges(editor: TaskEditor): List<FieldBadge> {
 }
 
 @Composable
-private fun EditorBadges(editor: TaskEditor, locked: Boolean, open: (String) -> Unit) {
+private fun EditorBadges(editor: TaskEditor, locked: Boolean, expanded: String?, open: (String) -> Unit) {
     val project = editor.view.projects.find { it.id == editor.text("projectId") }
     val areaId = project?.areaId ?: editor.text("areaId")
     val area = editor.view.areas.find { it.id == areaId }
@@ -1652,22 +1657,23 @@ private fun EditorBadges(editor: TaskEditor, locked: Boolean, open: (String) -> 
     val start = dates.getValue("startTime").takeIf { it.value.isNotBlank() }
     val due = dates.getValue("dueDate").takeIf { it.value.isNotBlank() }
     TaskBadges(start?.summary, due?.summary, editor.text("status"), project?.title.orEmpty(), area?.title.orEmpty(),
-        listOf(editor.input("contexts"), editor.input("tags")).filter { it.isNotBlank() }.joinToString(", "), locked, editor.view.fields.dateIssue.isNotEmpty(), "editor", fieldBadges(editor)) {
+        listOf(editor.input("contexts"), editor.input("tags")).filter { it.isNotBlank() }.joinToString(", "), locked, editor.view.fields.dateIssue.isNotEmpty(), "editor", fieldBadges(editor), expanded) {
         open(if (it in setOf("tags", "reviewAt", "assignedTo", "timeEstimate", "location")) "sheet:$it" else it)
     }
 }
 
 @Composable
-internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: Color, enabled: Boolean, tag: String, open: () -> Unit) {
+internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: Color, enabled: Boolean, tag: String, expanded: Boolean = false, open: () -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
     val set = value.isNotBlank()
     val shape = Corners.controlShape
     Box(Modifier.heightIn(min = 48.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = open).testTag(tag).semantics {
         contentDescription = if (set) "$label, $value" else label
+        if (expanded) selected = true
     }, contentAlignment = Alignment.Center) {
         Row(Modifier.clip(shape).background(if (set && !theme.isEink) color.copy(alpha = 0.09f) else c.filterBg)
-            .then(if (theme.isEink) Modifier.rnBorder(1.dp, c.border, shape) else Modifier)
+            .then(if (expanded) Modifier.border(1.5.dp, c.text, shape) else if (theme.isEink) Modifier.border(1.dp, c.border, shape) else Modifier)
             .heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
@@ -1680,7 +1686,7 @@ internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: C
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TaskBadges(start: String?, due: String?, status: String, project: String, area: String, tags: String,
-                        locked: Boolean, dateIssue: Boolean, prefix: String, fields: List<FieldBadge> = emptyList(), open: (String) -> Unit) {
+                        locked: Boolean, dateIssue: Boolean, prefix: String, fields: List<FieldBadge> = emptyList(), expanded: String? = null, open: (String) -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
     val date = listOfNotNull(start, due).joinToString(" → ")
@@ -1692,9 +1698,9 @@ internal fun TaskBadges(start: String?, due: String?, status: String, project: S
             id == "schedule" && dateIssue -> c.danger
             else -> c.tint
         }
-        TaskBadge(icon, label, value, color, !locked, "$prefix-badge-$id") { focus.clearFocus(); open(id) }
+        TaskBadge(icon, label, value, color, !locked, "$prefix-badge-$id", id == expanded) { focus.clearFocus(); open(id) }
     }
-    FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = if (expanded == null) 12.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         badge("schedule", when {
             start == t("things.evening") -> Lucide.Moon
             start == null && due != null -> Lucide.AlarmClock
@@ -1756,31 +1762,5 @@ internal fun ScheduleToggle(label: String, checked: Boolean, enabled: Boolean, t
         .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = rnText(16, 500), color = LocalTheme.current.colors.text, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-@Composable
-internal fun UniversalTagPicker(scope: String, chosen: List<String>, known: List<String>, locked: Boolean,
-                                dismiss: () -> Unit, toggle: (String, Boolean) -> Unit) {
-    var query by rememberSaveable(scope) { mutableStateOf("") }
-    val label = t("taskEdit.tagsLabel")
-    val needle = query.trim()
-    val name = needle.trimStart('@', '#').trim()
-    val fresh = (if (needle.startsWith("@")) "@" else "#") + name
-    val choices = (chosen + known).distinctBy { it.lowercase() }
-    val create = name.isNotEmpty() && fresh.length <= 500 && !fresh.contains(',') && choices.none { it.equals(fresh, true) }
-    fun select(token: String) {
-        if (locked) return
-        toggle(token, token in chosen)
-        query = ""
-    }
-    PickerDialog(label, dismiss, search = {
-        ModalInput(query, t("common.search"), label, Modifier.testTag("$scope-tags"), enabled = !locked,
-            onDone = { if (create) select(fresh) else choices.find { it.equals(fresh, true) }?.let { select(it) } }) { query = it }
-    }) {
-        if (create) PickerItem("+ $fresh") { select(fresh) }
-        choices.filter { it.contains(needle, ignoreCase = true) }.forEach { token ->
-            PickerItem(token, selected = token in chosen) { select(token) }
-        }
     }
 }

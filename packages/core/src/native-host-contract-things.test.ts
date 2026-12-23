@@ -453,3 +453,32 @@ it('adds a task after the tasks of a folded group', async () => {
     const view = unwrap(host.getThingsListView({ list: 'anytime', offset: 0, limit: 10 }));
     expect(view.items.flatMap(item => item.type === 'task' ? [item.row.id] : [])).toEqual(['one', 'two', 'three']);
 });
+
+it('offers every area and project as a destination, wherever the task is now', async () => {
+    const at = new Date().toISOString();
+    const project = (id: string, order: number, patch: Partial<Project> = {}): Project => ({
+        id, title: id, status: 'active', color: '#94a3b8', order, tagIds: [], createdAt: at, updatedAt: at, ...patch,
+    });
+    setStorageAdapter({ getData: async (): Promise<AppData> => ({
+        tasks: [{ id: 'task', title: 'Task', status: 'next', areaId: 'home', tags: [], contexts: [], createdAt: at, updatedAt: at }],
+        projects: [project('loose', 0), project('later', 1, { areaId: 'home', status: 'someday' }), project('garden', 2, { areaId: 'home' }),
+            project('report', 3, { areaId: 'work' }), project('old', 4, { status: 'archived' })],
+        sections: [], areas: [
+            { id: 'work', name: 'Work', color: '#3b82f6', order: 1, createdAt: at, updatedAt: at },
+            { id: 'home', name: 'Home', color: '#3b82f6', order: 0, icon: 'House', createdAt: at, updatedAt: at },
+        ], settings: { appearance: { projectIcons: { garden: 'Leaf' } } },
+    }), saveData: async () => undefined });
+    const host = createNativeHostContract({ projectPickerGroups: true });
+    unwrap(await host.activate({ writeSafetyReady: true }));
+
+    const picker = unwrap(host.getDestinationPicker({ taskId: 'task' }));
+    expect(picker.selected).toEqual({ kind: 'area', id: 'home' });
+    expect(picker.areas.map(area => [area.id, area.icon])).toEqual([['home', 'House'], ['work', null]]);
+    expect(picker.projects.map(row => [row.project.id, row.areaId, row.deferred])).toEqual([
+        ['garden', 'home', false], ['report', 'work', false], ['loose', null, false], ['later', 'home', true],
+    ]);
+    expect(picker.projects[0].project.icon).toBe('Leaf');
+    expect(unwrap(host.getDestinationPicker({})).selected).toBeNull();
+    expect(host.getDestinationPicker({ taskId: 'gone' }).ok).toBe(false);
+    expect(unwrap(host.getTaskEditorModel({ id: 'task' })).options.projects.map(row => row.id)).toContain('report');
+});

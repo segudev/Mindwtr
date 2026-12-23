@@ -563,7 +563,7 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     collection: (input) => contract.getMenuViewCollection(input),
     moveDialog: (input) => contract.getSomedayMoveDialog(input),
 
-    taskDestination: (input) => contract.getTaskDestinationPicker(input),
+    destinations: (input) => contract.getDestinationPicker(input),
     taskDates: (input) => contract.getThingsDates(input),
     thingsWhen: (input) => contract.getThingsWhen(input),
     taskRowChecklist: (input) => contract.getTaskRowChecklist(input),

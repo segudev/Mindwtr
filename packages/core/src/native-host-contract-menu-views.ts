@@ -73,10 +73,9 @@ import {
 } from './someday-sections-model';
 import { normalizeDateRange } from './saved-filters';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
-import { getProjectChoiceState, groupProjectsForPicker, isSelectableProjectForTaskAssignment } from './project-utils';
+import { isSelectableProjectForTaskAssignment } from './project-utils';
 import { useTaskStore } from './store';
 import { buildTaskMovePatch, type TaskMoveDestination } from './task-container-rules';
-import { compareAreasByOrder } from './task-utils';
 import { TASK_EDITOR_ENERGY_LEVEL_OPTIONS, TASK_EDITOR_PRIORITY_OPTIONS } from './task-editor-model';
 import type { TaskGroupBy } from './task-group-sections';
 import { DONE_TASK_LIST_SORT_OPTIONS, TASK_LIST_SORT_OPTIONS } from './task-list-sort-options';
@@ -205,16 +204,6 @@ export type NativeSomedayItem =
 
     | { type: 'project'; id: string; groupId: string; project: DeferredRow; activateLabel: string };
 
-
-export type NativeTaskDestinationPicker = {
-    title: string;
-    searchLabel: string;
-    cancelLabel: string;
-    none: { title: string; selected: boolean; destination: TaskMoveDestination };
-    projectGroups: { title: string; rows: { title: string; accessibilityLabel: string; selected: boolean; destination: TaskMoveDestination }[] }[];
-    areas: { title: string; rows: { title: string; accessibilityLabel: string; selected: boolean; destination: TaskMoveDestination }[] };
-    noMatches: string | null;
-};
 
 export type NativeSomedayView = Paged<{
     drag: import('./native-host-contract-drop').DragOptions;
@@ -1145,43 +1134,6 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
             const saved = await deps.save();
             if (!saved.ok) return saved;
             return { ok: true, value: { id: project.id, changed: true } };
-        },
-
-
-        getTaskDestinationPicker(input: { id: string; query?: string }): NativeHostResult<NativeTaskDestinationPicker> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !isText(input.id) || !input.id || (input.query !== undefined && !isText(input.query))) {
-                return fail('INVALID_INPUT', 'A task ID and an optional search text are required');
-            }
-            const state = useTaskStore.getState();
-            const task = state._tasksById.get(input.id);
-            if (!task || task.deletedAt) return fail('INVALID_INPUT', 'Task not found');
-            const t = deps.t();
-            const query = input.query ?? '';
-            const normalized = query.trim().toLowerCase();
-            const projectsLabel = t('nav.projects');
-            const areasLabel = t('taskEdit.areaLabel');
-            const choices = getProjectChoiceState(state.projects, query);
-            const groups = groupProjectsForPicker(choices.filteredProjects, state.areas);
-            const areas = state.areas.filter((area) => !area.deletedAt).sort(compareAreasByOrder)
-                .filter((area) => !normalized || area.name.toLowerCase().includes(normalized));
-            const projectRow = (project: { id: string; title: string }) => ({ title: project.title, accessibilityLabel: `${projectsLabel}: ${project.title}`,
-                selected: task.projectId === project.id, destination: { kind: 'project' as const, id: project.id } });
-            return { ok: true, value: {
-                title: t('task.destination'),
-                searchLabel: t('common.search'),
-                cancelLabel: t('common.cancel'),
-                none: { title: t('common.none'), selected: !task.projectId && !task.areaId, destination: { kind: 'none' } },
-                projectGroups: [
-                    { title: projectsLabel, rows: groups.active.map(projectRow) },
-                    ...(groups.deferred.length > 0 ? [{ title: tFallback(t, 'projects.deferredSection', 'Someday / Waiting'), rows: groups.deferred.map(projectRow) }] : []),
-                ],
-                areas: { title: areasLabel, rows: areas.map((area) => ({ title: area.name, accessibilityLabel: `${areasLabel}: ${area.name}`,
-                    selected: task.areaId === area.id, destination: { kind: 'area' as const, id: area.id } })) },
-
-                noMatches: choices.filteredProjects.length === 0 && areas.length === 0 ? t('common.noMatches') : null,
-            } };
         },
 
 

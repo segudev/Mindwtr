@@ -67,11 +67,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
@@ -150,7 +148,7 @@ data class CaptureDraft(
 
         fun restore(saved: JSONObject): CaptureDraft = CaptureDraft(
             saved.getString("session"), saved.getString("text"), saved.getJSONObject("options"), saved.getJSONObject("view"),
-            saved.optJSONObject("picker"), saved.getBoolean("expanded"), saved.getString("captureId"), saved.getString("pickerRequestId"),
+            saved.optJSONObject("picker")?.takeIf { it.optString("kind") != "destination" }, saved.getBoolean("expanded"), saved.getString("captureId"), saved.getString("pickerRequestId"),
             saved.optJSONObject("pending")?.let { action ->
                 val patch = action.getJSONObject("patch")
                 FailedAction(action.getString("kind"), action.getString("id"), action.getString("title"),
@@ -254,11 +252,23 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
         }
     }
 
+    val place = Destination.of(view.getJSONObject("destination").getJSONObject("value"))
+    val pickPlace = { to: Destination -> editCapture(JSONObject().put("type", "selectDestination").put("destination", to.json())) }
+    val typedTags = view.itemsOfText("options", "contexts")
+    val tags = draft.canvas.labels() + typedTags
+    val knownTags = view.itemsOfText(null, "frequentContexts") + view.itemsOfText(null, "tagChoices")
+    val toggleTag = { token: String, selected: Boolean ->
+        if (!selected) pickedRecently("tag:$token")
+        if (token in typedTags) editCapture(JSONObject().put("type", "toggleContext").put("value", token))
+        else updateCaptureCanvas { it.copy(tags = "", selections = if (selected) it.labels() - token else it.labels() + token) }
+    }
+
     BackHandler(enabled = !failed) {
         if (busy) return@BackHandler
         when {
             draft.confirm != null -> cancelCaptureLines()
             draft.picker != null -> closeCapturePicker()
+            panelOf(badge) != null -> badge = null
             else -> finish()
         }
     }
@@ -302,8 +312,13 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 val area = if (kind == "area") destination.getString("label") else view.optString("projectAreaLabel")
                 val status = draft.displayStatus()
                 TaskBadges(draft.dateLabel(true), draft.dateLabel(false), status, project, area,
-                    (draft.canvas.labels() + view.itemsOfText("options", "contexts")).distinct().joinToString(", "), locked, false, "capture") { id ->
-                    if (id == "destination") openCapturePicker(id) else badge = id
+                    (draft.canvas.labels() + view.itemsOfText("options", "contexts")).distinct().joinToString(", "), locked, false, "capture", expanded = panelOf(badge)) { id ->
+                    val next = if (id == "tags") "sheet:tags" else id
+                    badge = if (badge == next) null else next
+                }
+                PickerPanel(panelOf(badge), Modifier.padding(bottom = if (badge == null) 0.dp else 8.dp)) { shown, live ->
+                    if (shown == "destination") DestinationPanel(model, place, live && !locked, { badge = "more:destination" }) { badge = null; pickPlace(it) }
+                    else TagPanel(model, tags, knownTags, live && !locked, { badge = "more:tags" }, toggleTag)
                 }
                 // The Date chip already shows typed dates, so their Due and Start pills would repeat it.
                 val preview = view.items("preview").filter { it.optString("id") != "due" && it.optString("id") != "start" }
@@ -386,17 +401,8 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 }
             }
         }
-        "tags" -> {
-            val previous = view.itemsOfText("options", "contexts")
-            UniversalTagPicker("capture", draft.canvas.labels() + previous,
-                view.itemsOfText(null, "frequentContexts") + view.itemsOfText(null, "tagChoices"),
-                locked, { badge = null }) { token, selected ->
-                if (token in previous) editCapture(JSONObject().put("type", "toggleContext").put("value", token))
-                else updateCaptureCanvas {
-                    it.copy(tags = "", selections = if (selected) it.labels() - token else it.labels() + token)
-                }
-            }
-        }
+        "more:destination" -> DestinationPicker(model, place, !locked, { badge = "destination" }) { badge = null; pickPlace(it) }
+        "more:tags" -> UniversalTagPicker("capture", tags, knownTags, locked, { badge = "sheet:tags" }, toggleTag)
     }
 }
 
@@ -604,7 +610,6 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
         Column(Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(max = 220.dp).clip(listShape).rnBorder(1.dp, c.border, listShape)
             .verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) { rows() }
     }
-    if (kind == "destination") return CaptureDestinationPicker(draft, picker, locked)
     val destination = draft.view.getJSONObject("destination").getJSONObject("value")
     val destinationKind = destination.getString("kind")
     val clear: (() -> Unit)? = if (kind == "area" || kind == "project") {
@@ -677,34 +682,6 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
                 }
             }
         }
-    }
-}
-
-
-@Composable
-private fun InboxViewModel.CaptureDestinationPicker(draft: CaptureDraft, picker: JSONObject, locked: Boolean) {
-    val pick = { edit: JSONObject -> if (!locked) pickCapture(edit, close = true, clearQuery = true) }
-    val none = picker.getJSONObject("none")
-    PickerDialog(picker.getString("title"), this::closeCapturePicker,
-        clear = { pick(none.getJSONObject("edit")) }, canClear = !locked && !none.getBoolean("selected"), search = {
-        ModalInput(draft.picker?.optString("query").orEmpty(), picker.getString("placeholder"), picker.getString("title"),
-            Modifier.testTag("capture-destination-search"), enabled = !locked) { captureQuery(it) }
-    }) {
-        val items = picker.items("items")
-        val areaLabel = t("taskEdit.areaLabel")
-        val projectsLabel = t("nav.projects")
-        for ((group, heading) in listOf("area" to areaLabel, "project" to projectsLabel, "deferred" to t("projects.deferredSection"))) {
-            val rows = items.filter { it.getString("group") == group }
-            if (group != "deferred" || rows.isNotEmpty()) PickerHeading(heading)
-            for (row in rows) {
-                val label = row.getString("label")
-                PickerItem(label, "capture-destination-$group", "${if (group == "area") areaLabel else projectsLabel}: $label", row.getBoolean("selected")) {
-                    pick(row.getJSONObject("edit"))
-                }
-            }
-        }
-        if (items.isEmpty()) Text(t("common.noMatches"), style = rnText(16, 400), color = LocalTheme.current.colors.secondaryText,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

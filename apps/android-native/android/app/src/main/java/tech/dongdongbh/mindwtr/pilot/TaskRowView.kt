@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -483,7 +484,7 @@ private fun StatusControl(model: InboxViewModel, task: TaskRow, editable: Boolea
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatusMenu(model: InboxViewModel) = with(model) {
-    DestinationPicker(model)
+    RowDestinationPicker(model)
     ChecklistTargetPicker(model)
     DatesSheet(model)
     val target = statusMenu ?: return
@@ -565,56 +566,23 @@ private fun RowCommandButtons(commands: RowCommands, idle: Boolean, close: () ->
 private fun ChecklistTargetPicker(model: InboxViewModel) = with(model) {
     checklistTargetsFor ?: return
     val picker = checklistTargets
-    val c = LocalTheme.current.colors
-    val title = picker?.getString("title") ?: t("task.addToChecklist")
-    PickerDialog(title, { closeChecklistTargets() }, search = {
-        ModalInput(checklistTargetQuery, picker?.getString("searchLabel") ?: t("common.search"), title, Modifier.testTag("checklist-target-search")) { searchChecklistTargets(it) }
-    }) {
-        picker ?: return@PickerDialog
-        val enabled = writable && !busy && failedAction == null
-        for (target in picker.menuObjects("rows")) {
-            val progress = target.menuText("progress")
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = enabled, role = Role.Button) { moveToChecklist(target.getString("id")) }
-                .semantics { contentDescription = target.getString("title"); testTag = "checklist-target" }
-                .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(target.getString("title"), style = rnText(16, 400), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                progress?.let { Text(it, style = rnText(16, 400), color = c.secondaryText) }
-            }
+    val enabled = writable && !busy && failedAction == null
+    val targets = picker?.menuObjects("rows").orEmpty()
+    val move = { target: JSONObject -> moveToChecklist(target.getString("id")) }
+    SearchSheet(picker?.getString("title") ?: t("task.addToChecklist"), { closeChecklistTargets() }, checklistTargetQuery, { searchChecklistTargets(it) },
+        "checklist-target-search", submit = { if (enabled && checklistTargetQuery.isNotBlank()) targets.firstOrNull()?.let(move) }) {
+        items(targets, key = { it.getString("id") }) { target ->
+            SearchSheetRow(target.getString("title"), enabled, tag = "checklist-target", trailing = target.menuText("progress")) { move(target) }
         }
-        picker.menuText("noMatches")?.let { Text(it, style = rnText(16, 400), color = c.secondaryText,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+        if (picker?.menuText("noMatches") != null) item(key = "no-matches") { NoMatches() }
     }
 }
 
 
 @Composable
-private fun DestinationPicker(model: InboxViewModel) = with(model) {
-    destinationFor ?: return
-    val picker = destinationPicker
-    val c = LocalTheme.current.colors
-    val none = picker?.getJSONObject("none")
-    PickerDialog(picker?.getString("title") ?: t("task.destination"), { closeDestination() },
-        clear = { if (none != null) moveToDestination(none.getJSONObject("destination")) },
-        canClear = writable && !busy && failedAction == null && none?.getBoolean("selected") == false, search = {
-        ModalInput(destinationQuery, t("common.search"), picker?.getString("title") ?: t("task.destination"), Modifier.testTag("destination-search")) { searchDestination(it) }
-    }) {
-        picker ?: return@PickerDialog
-        val enabled = writable && !busy && failedAction == null
-        val row: @Composable (JSONObject, String?) -> Unit = { choice, description ->
-            PickerItem(choice.getString("title"), description = description, selected = choice.getBoolean("selected")) {
-                if (enabled) moveToDestination(choice.getJSONObject("destination"))
-            }
-        }
-        val areas = picker.getJSONObject("areas")
-        PickerHeading(areas.getString("title"))
-        for (area in areas.menuObjects("rows")) row(area, area.getString("accessibilityLabel"))
-        for (group in picker.menuObjects("projectGroups")) {
-            PickerHeading(group.getString("title"))
-            for (project in group.menuObjects("rows")) row(project, project.getString("accessibilityLabel"))
-        }
-        picker.menuText("noMatches")?.let { Text(it, style = rnText(16, 400), color = c.secondaryText,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
-    }
+private fun RowDestinationPicker(model: InboxViewModel) = with(model) {
+    val task = destinationFor ?: return
+    DestinationPicker(model, null, writable && !busy && failedAction == null, { closeDestination() }, task.id) { to -> moveToDestination(task, to.json()) }
 }
 
 

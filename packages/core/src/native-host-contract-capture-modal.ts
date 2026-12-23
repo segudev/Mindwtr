@@ -27,7 +27,7 @@ import { fail, isObjectRecord, isText } from './native-host-contract-menu-views'
 import { captureProjectId, captureProjects, isTaskOfPlan } from './native-host-contract-quick-capture';
 import { createNativeRequestReceipts, withRequestProject } from './native-request-receipts';
 import { buildQuickAddParseOptions, parseQuickAdd, splitQuickAddBulkLines, type QuickAddParseOptions } from './quick-add';
-import { buildQuickCaptureDestinationPicker, buildQuickCaptureView, createQuickCaptureOptions,
+import { buildQuickCaptureView, createQuickCaptureOptions,
     getQuickCaptureInvalidDateNotice, resolveQuickCaptureDefaultAreaId, type QuickCaptureContext, type QuickCaptureNotice } from './quick-capture-model';
 import { captureDestinationProps, readCaptureDestination, resolveCaptureDestination, type CaptureDestination } from './capture-destination';
 import { useTaskStore } from './store';
@@ -54,7 +54,6 @@ export type NativeCaptureModalView = CaptureModalView & {
 
     revision: string;
     destination: ReturnType<typeof buildQuickCaptureView>['destination'];
-    destinationPicker: ReturnType<typeof buildQuickCaptureDestinationPicker>;
 };
 
 export type NativeCaptureModalDraft = CaptureModalDraft & {
@@ -210,7 +209,7 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
         return projects;
     };
     const projectGone = () => fail('STALE_REVISION', 'The project this capture created is gone');
-    const view = (params: CaptureModalParams, draft: NativeCaptureModalDraft, destinationQuery = ''): NativeCaptureModalView => {
+    const view = (params: CaptureModalParams, draft: NativeCaptureModalDraft): NativeCaptureModalView => {
         const state = useTaskStore.getState();
         const now = new Date();
         const request = requestFor(params, draft, draft.text, state.projects);
@@ -220,7 +219,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             now, t: deps.t(), formatDate: deps.formatDate() };
         const options = { ...createQuickCaptureOptions(context), destination: resolved.destination };
         const destination = buildQuickCaptureView('', options, context).destination;
-        const picker = buildQuickCaptureDestinationPicker('', options, context, destinationQuery);
         return {
             ...buildCaptureModalView(draft, {
                 t: deps.t(),
@@ -235,7 +233,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             revision: deps.revision(now),
             destination: { ...destination, ...(resolved.projectToCreate ? { label: resolved.projectToCreate.title,
                 accessibilityLabel: resolved.projectToCreate.title, pendingProjectTitle: resolved.projectToCreate.title } : {}) },
-            destinationPicker: { ...picker, items: picker.items.slice(0, 100) },
         };
     };
     const closeOf = (params: CaptureModalParams, returnToPreviousApp: boolean): NativeCaptureModalClose => {
@@ -273,11 +270,10 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             return { ok: true, value: { draft, view: view(params, draft) } };
         },
 
-        getCaptureModalView(input: { params: CaptureModalParams; draft: NativeCaptureModalDraft; destinationQuery?: string }): NativeHostResult<NativeCaptureModalView> {
+        getCaptureModalView(input: { params: CaptureModalParams; draft: NativeCaptureModalDraft }): NativeHostResult<NativeCaptureModalView> {
             const read = readScreen(input);
             if (!read.ok) return read;
-            if (input.destinationQuery !== undefined && !isText(input.destinationQuery, 500)) return fail('INVALID_INPUT', 'Destination search must be bounded text');
-            return { ok: true, value: view(read.value.params, read.value.draft, input.destinationQuery) };
+            return { ok: true, value: view(read.value.params, read.value.draft) };
         },
 
         editCaptureModal(input: {

@@ -20,7 +20,6 @@ import { buildQuickAddParseOptions, parseQuickAdd, type QuickAddParseOptions } f
 import {
     applyQuickCaptureEdit,
     buildQuickCaptureAreaPicker,
-    buildQuickCaptureDestinationPicker,
     buildQuickCaptureContextPicker,
     buildQuickCapturePriorityPicker,
     buildQuickCaptureProjectPicker,
@@ -79,7 +78,7 @@ export type QuickCaptureDeps = {
     created: (taskIds: string[], before?: Task[]) => string | undefined;
 };
 
-export type NativeQuickCapturePickerKind = 'project' | 'area' | 'context' | 'priority' | 'destination';
+export type NativeQuickCapturePickerKind = 'project' | 'area' | 'context' | 'priority';
 type Windowed<T extends { items: unknown[] }> = Omit<T, 'items'> & { items: T['items']; total: number };
 type ProjectPicker = ReturnType<typeof buildQuickCaptureProjectPicker>;
 type AreaPicker = ReturnType<typeof buildQuickCaptureAreaPicker>;
@@ -87,7 +86,6 @@ type ContextPicker = ReturnType<typeof buildQuickCaptureContextPicker>;
 type PriorityPicker = ReturnType<typeof buildQuickCapturePriorityPicker>;
 
 export type NativeQuickCapturePicker =
-    | ({ kind: 'destination'; query: string } & Windowed<ReturnType<typeof buildQuickCaptureDestinationPicker>>)
     | ({ kind: 'project'; query: string } & Windowed<ProjectPicker>)
     | ({ kind: 'area'; query: string } & Windowed<AreaPicker>)
     | ({ kind: 'context'; query: string } & Windowed<ContextPicker>)
@@ -742,7 +740,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         const { frequentContexts, recentDestination } = shortcuts.data;
         const suggestDestination = built.destination.value.kind === 'none' && !built.destination.pendingProjectTitle;
         let shown: NativeQuickCapturePicker | null = null;
-        if (picker?.kind === 'destination') shown = { kind: 'destination', query: picker.query ?? '', ...windowed(buildQuickCaptureDestinationPicker(text, options, ctx, picker.query ?? '')) };
         if (picker?.kind === 'project') shown = { kind: 'project', query: picker.query ?? '', ...windowed(buildQuickCaptureProjectPicker(options, ctx, picker.query ?? '')) };
         if (picker?.kind === 'area') shown = { kind: 'area', query: picker.query ?? '', ...windowed(buildQuickCaptureAreaPicker(options, ctx, picker.query ?? '')) };
         if (picker?.kind === 'context') {

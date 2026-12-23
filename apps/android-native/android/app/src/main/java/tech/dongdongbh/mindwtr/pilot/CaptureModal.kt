@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -62,7 +63,6 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.semantics.selected
 
 
 private fun JSONObject.text(name: String): String? = if (!has(name) || isNull(name)) null else getString(name)
@@ -82,9 +82,12 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
     val locked = model.busy || owed
 
     val canSave = model.writable && !model.busy && (!owed || model.failedAction == modal.pending)
-        && modal.destinationQuery == null && view.optJSONObject("destination")?.optBoolean("available") != false
+        && view.optJSONObject("destination")?.optBoolean("available") != false
     val keyboard = LocalSoftwareKeyboardController.current
     val titleFocus = remember { FocusRequester() }
+    var allDestinations by rememberSaveable(modal.session) { mutableStateOf(false) }
+    val place = view.optJSONObject("destination")?.optJSONObject("value")?.let(Destination::of)
+    val pickPlace = { to: Destination -> closeDestination(); edit(JSONObject().put("type", "selectDestination").put("destination", to.json())) }
 
     LaunchedEffect(modal.session) { delay(120); runCatching { titleFocus.requestFocus() } }
     DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
@@ -95,7 +98,7 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
         if (model.busy) return@BackHandler
         when {
             modal.confirm != null -> cancelLines()
-            modal.destinationQuery != null -> closeDestination()
+            modal.choosingDestination -> closeDestination()
             !modal.shared -> cancel(leave = false)
             canSave && modal.draft.getString("text").isNotBlank() -> save(openAfterSave = false)
             !locked && modal.draft.getString("text").isBlank() && modal.draft.getString("description").isBlank()
@@ -143,14 +146,15 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
                         view.optJSONObject("destination")?.let { destination ->
                             val label = t("task.destination") + ": " + destination.getString("label")
                             Row(Modifier.fillMaxWidth().clip(Corners.controlShape).rnBorder(1.dp, c.border, Corners.controlShape)
-                                .control(label, "capture-modal-destination", !locked) { openDestination() }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                .control(label, "capture-modal-destination", !locked) { if (modal.choosingDestination) closeDestination() else { keyboard?.hide(); openDestination() } }.padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Lucide.Folder, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                                 Text(label, style = rnText(14, 600), color = if (destination.getBoolean("available")) c.text else c.warning,
                                     modifier = Modifier.weight(1f))
-                                Icon(Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
+                                Icon(if (modal.choosingDestination) Lucide.ChevronUp else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                             }
                         }
+                        if (modal.choosingDestination) PickerPanel("destination") { _, _ -> DestinationPanel(model, place, !locked, { allDestinations = true }, pickPlace) }
 
                         view.optJSONObject("attachments")?.let { files ->
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -203,25 +207,7 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
         }
         ToastCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
 
-        modal.destinationQuery?.let { query ->
-            val picker = view.optJSONObject("destinationPicker")
-            PickerCard(t("task.destination"), { if (!locked) closeDestination() },
-                clear = { picker?.let { chooseDestination(it.getJSONObject("none").getJSONObject("edit")) } },
-                canClear = !locked && modal.edits.isEmpty() && picker?.getJSONObject("none")?.optBoolean("selected") == false) {
-                ModalField(query, t("common.search"), "capture-modal-destination-query", !locked, 14, 44.dp, Modifier, ::searchDestination)
-                if (modal.edits.isEmpty() && picker != null) {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                        for (item in picker.items("items")) {
-                            val id = item.optString("id").ifEmpty { "none" }
-                            Text(item.getString("label"), style = rnText(14, 400), color = c.text,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                                    .control(item.getString("label"), "capture-modal-destination-option-$id", !locked) { chooseDestination(item.getJSONObject("edit")) }
-                                    .semantics { selected = item.optBoolean("selected") }.padding(horizontal = 12.dp, vertical = 10.dp))
-                        }
-                    }
-                }
-            }
-        }
+        if (allDestinations) DestinationPicker(model, place, !locked, { allDestinations = false }, pick = pickPlace)
 
         modal.confirm?.let { confirm ->
             PickerCard(confirm.getString("title"), { if (!locked) cancelLines() }, sheet = false) {

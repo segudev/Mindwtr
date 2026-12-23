@@ -30,7 +30,7 @@ data class CaptureModal(
     val lineIds: List<String> = emptyList(),
     val pending: FailedAction? = null,
     val queuedSave: Boolean? = null,
-    val destinationQuery: String? = null,
+    val choosingDestination: Boolean = false,
     val shared: Boolean = false,
 ) {
     val failed: Boolean get() = draft.optBoolean("failed")
@@ -41,7 +41,7 @@ data class CaptureModal(
     fun state(): JSONObject = JSONObject().put("session", session).put("params", params).put("draft", draft).put("view", view)
         .put("edits", JSONArray(edits)).put("captureId", captureId).put("confirm", confirm ?: JSONObject.NULL).put("lineIds", JSONArray(lineIds))
         .put("pending", pending?.let { JSONObject().put("kind", it.kind).put("id", it.id).put("request", it.patch["request"]) } ?: JSONObject.NULL)
-        .put("destinationQuery", destinationQuery ?: JSONObject.NULL).put("shared", shared)
+        .put("choosingDestination", choosingDestination).put("shared", shared)
 
     companion object {
         fun restore(saved: JSONObject): CaptureModal {
@@ -52,7 +52,7 @@ data class CaptureModal(
                 List(ids.length()) { ids.getString(it) },
                 saved.optJSONObject("pending")?.let { FailedAction(it.getString("kind"), it.getString("id"), patch = mapOf("request" to it.getString("request"))) },
                 shared = saved.optBoolean("shared"),
-                destinationQuery = if (saved.isNull("destinationQuery")) null else saved.optString("destinationQuery"))
+                choosingDestination = saved.optBoolean("choosingDestination"))
         }
     }
 }
@@ -123,13 +123,9 @@ class CaptureModalModel(private val shell: InboxViewModel, private val saved: Sa
         pump()
     }
 
-    fun openDestination() { open?.let { keep(it.copy(destinationQuery = "", edits = it.edits + READ)); pump() } }
+    fun openDestination() { open?.let { keep(it.copy(choosingDestination = true)) } }
 
-    fun closeDestination() { open?.let { keep(it.copy(destinationQuery = null)) } }
-
-    fun searchDestination(query: String) { open?.let { keep(it.copy(destinationQuery = query, edits = it.edits + READ)); pump() } }
-
-    fun chooseDestination(choice: JSONObject) { closeDestination(); edit(choice) }
+    fun closeDestination() { open?.let { keep(it.copy(choosingDestination = false)) } }
 
 
     fun pump() {
@@ -141,7 +137,6 @@ class CaptureModalModel(private val shell: InboxViewModel, private val saved: Sa
         val read = next.optBoolean("read")
         val request = JSONObject().put("params", current.params).put("draft", current.draft).apply {
             if (!read) put("edit", next)
-            if (read && current.destinationQuery != null) put("destinationQuery", current.destinationQuery)
         }
         shell.background(emptyList(), { runtime -> runCatching { runtime.menuRead(if (read) "captureModalView" else "captureModalEdit", request.toString()) } }) { reply, _ ->
             if (inFlight === next) inFlight = null

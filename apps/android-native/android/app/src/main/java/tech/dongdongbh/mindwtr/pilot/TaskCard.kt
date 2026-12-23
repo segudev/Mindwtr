@@ -171,7 +171,7 @@ private fun TaskCardContent(model: InboxViewModel, task: TaskRow, editor: TaskEd
     val lead = with(LocalDensity.current) { ((ROW_HEIGHT - taskTitleStyle.lineHeight.toDp()) / 2).coerceAtLeast(4.dp) }
     val titleStyle = taskTitleStyle.copy(textDirection = if (task.meta.rtl) TextDirection.Rtl else TextDirection.Ltr)
     val titleSpace = PaddingValues(top = lead, bottom = 9.dp)
-    val open = { picker: String -> focus.clearFocus(); taskCard.picker = picker }
+    val open = { picker: String -> focus.clearFocus(); taskCard.picker = if (taskCard.picker == picker) null else picker }
     val composer = remember(task.id) { FocusRequester() }
     var listing by remember(task.id) { mutableStateOf(false) }
 
@@ -202,7 +202,8 @@ private fun TaskCardContent(model: InboxViewModel, task: TaskRow, editor: TaskEd
                     Box(Modifier.padding(start = 4.dp, end = 8.dp)) { ChecklistField(model, editor, locked, composerFocus = composer, handles = true) }
                 }
                 TaskCardValues(model, editor, locked, Modifier.padding(start = inset, end = 12.dp), open)
-                TaskCardTools(editor, listed || listing, locked, open, { focus.clearFocus(); listing = true }) { focus.clearFocus(); taskCard.expand() }
+                TaskPickerPanel(model, editor, taskCard.picker, locked, Modifier.padding(start = inset, end = 12.dp)) { taskCard.picker = it }
+                TaskCardTools(editor, cardDestination(editor, taskCard.place) == null, listed || listing, locked, open, { focus.clearFocus(); listing = true }) { focus.clearFocus(); taskCard.expand() }
             }
         }
     }
@@ -218,20 +219,25 @@ private fun TaskCardValues(model: InboxViewModel, editor: TaskEditor, locked: Bo
     val due = fields.dates.getValue("dueDate").takeIf { it.value.isNotBlank() }
     val someday = editor.text("status") == "someday"
     val tags = cardTags(editor)
-    val place = model.taskCard.place
-    val projectId = editor.text("projectId")
-    val areaId = editor.text("areaId")
-    val destination = when {
-        projectId.isNotEmpty() -> editor.view.projects.find { it.id == projectId }?.title?.takeIf { place != "project:$projectId" }
-        areaId.isNotEmpty() -> editor.view.areas.find { it.id == areaId }?.title?.takeIf { place != "area:$areaId" }
-        else -> null
-    }
+    val destination = cardDestination(editor, model.taskCard.place)
+    val panel = panelOf(model.taskCard.picker)
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (start != null || someday) TaskBadge(if (start?.evening == true) Lucide.Moon else Lucide.CalendarDays, t("things.when"),
             if (someday) t("things.someday") else start?.summary.orEmpty(), if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-when") { open("schedule") }
-        if (tags.isNotEmpty()) TaskBadge(Lucide.Tag, t("taskEdit.tagsLabel"), tags, c.tint, !locked, "task-card-tags") { open("sheet:tags") }
+        if (tags.isNotEmpty()) TaskBadge(Lucide.Tag, t("taskEdit.tagsLabel"), tags, c.tint, !locked, "task-card-tags", panel == "tags") { open("sheet:tags") }
         if (due != null) TaskBadge(Lucide.AlarmClock, t("things.deadline"), due.summary, if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-deadline") { open("sheet:dueDate") }
-        if (destination != null) TaskBadge(Lucide.Folder, t("task.destination"), destination, c.tint, !locked, "task-card-destination") { open("destination") }
+        if (destination != null) TaskBadge(Lucide.Folder, t("task.destination"), destination, c.tint, !locked, "task-card-destination", panel == "destination") { open("destination") }
+    }
+}
+
+/** The task's place, unless the list it is in already says so. */
+private fun cardDestination(editor: TaskEditor, place: String?): String? {
+    val projectId = editor.text("projectId")
+    val areaId = editor.text("areaId")
+    return when {
+        projectId.isNotEmpty() -> editor.view.projects.find { it.id == projectId }?.title?.takeIf { place != "project:$projectId" }
+        areaId.isNotEmpty() -> editor.view.areas.find { it.id == areaId }?.title?.takeIf { place != "area:$areaId" }
+        else -> null
     }
 }
 
@@ -239,11 +245,12 @@ private fun cardTags(editor: TaskEditor) = listOf(editor.input("contexts"), edit
 
 
 @Composable
-private fun TaskCardTools(editor: TaskEditor, listed: Boolean, locked: Boolean, open: (String) -> Unit, addList: () -> Unit, more: () -> Unit) {
+private fun TaskCardTools(editor: TaskEditor, unplaced: Boolean, listed: Boolean, locked: Boolean, open: (String) -> Unit, addList: () -> Unit, more: () -> Unit) {
     val dates = editor.view.fields.dates
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
         if (dates.getValue("startTime").value.isBlank() && editor.text("status") != "someday") CardTool(Lucide.CalendarDays, t("things.when"), !locked) { open("schedule") }
         if (cardTags(editor).isEmpty()) CardTool(Lucide.Tag, t("taskEdit.tagsLabel"), !locked) { open("sheet:tags") }
+        if (unplaced) CardTool(Lucide.Folder, t("task.destination"), !locked) { open("destination") }
         if (!listed) CardTool(Lucide.ListChecks, t("taskEdit.checklist"), !locked, addList)
         if (dates.getValue("dueDate").value.isBlank()) CardTool(Lucide.AlarmClock, t("things.deadline"), !locked) { open("sheet:dueDate") }
         CardTool(Lucide.MoreHorizontal, t("taskEdit.moreOptions"), !locked, more)
@@ -266,7 +273,7 @@ internal fun TaskCardHost(model: InboxViewModel): Unit = with(model) {
     val place = taskCard.place
     val ready = firstContentReady()
     val failed = failedAction != null
-    BackHandler { taskCard.close() }
+    BackHandler { if (taskCard.picker in INLINE_PICKERS) taskCard.picker = null else taskCard.close() }
     LaunchedEffect(card, place, ready) { if (ready) taskCard.seen(place) }
     val owed = editor != null && (failed || conflict)
     LaunchedEffect(owed) { if (owed) taskCard.expand() }
@@ -274,17 +281,17 @@ internal fun TaskCardHost(model: InboxViewModel): Unit = with(model) {
     val current = editor?.takeIf { it.id == card.id } ?: return
     val picker = taskCard.picker
     var pickDate by rememberSaveable(card.id) { mutableStateOf<String?>(null) }
-    val covered = picker != null || pickDate != null
+    val covered = (picker != null && picker !in INLINE_PICKERS) || pickDate != null
     DisposableEffect(covered) { editorPickerOpen = covered; onDispose { editorPickerOpen = false } }
     LaunchedEffect(busy, failed) { if (!busy && !failed) pumpEdits() }
     LaunchedEffect(card.id, busy, failed, picker) {
-        if (!busy && !failed) TYPED_FIELDS.filter { current.unresolved(it) || (picker == "sheet:tags" && it != "assignedTo") }.forEach { suggest(it, current.input(it)) }
+        if (!busy && !failed) TYPED_FIELDS.filter { current.unresolved(it) || (panelOf(picker) == "tags" && it != "assignedTo") }.forEach { suggest(it, current.input(it)) }
     }
     val locked = failed || taskCard.closing || current.readOnly
     when (picker) {
-        null -> {}
+        null, in INLINE_PICKERS -> {}
         MONTHLY_CUSTOM -> MonthlyCustomDialog(model, current, locked) { taskCard.picker = "schedule" }
-        else -> TaskPicker(model, current, picker, locked, { pickDate = it }, { taskCard.picker = it }) { taskCard.picker = null }
+        else -> TaskPicker(model, current, picker, locked, { pickDate = it }, { taskCard.picker = it }) { taskCard.picker = behind(taskCard.picker) }
     }
     pickDate?.let { target -> TaskDayPicker(model, current, target) { pickDate = null } }
 }
