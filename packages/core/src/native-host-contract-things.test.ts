@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { flushPendingSave, getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getThingsDay, getThingsUpcomingDays } from './things-lists';
+import { buildThingsListContent } from './things-lists-model';
 import type { AppData, Project, Task } from './types';
 
 const adapter = getStorageAdapter();
@@ -63,6 +64,43 @@ it('captures date-only starts without assigning a deadline or focus star', async
     unwrap(await host.submitQuickCapture({ captureId, text: 'Read /start:today 19:00', options }));
     expect(useTaskStore.getState()._tasksById.get(captureId)?.startTime).toContain('T');
     expect(host.openThingsCapture({ list: 'today', status: 'done' } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+});
+
+it.each(['someday', 'logbook'] as const)('matches desktop %s membership with deferred projects and an area filter', async list => {
+    const now = new Date();
+    const base = { createdAt: now.toISOString(), updatedAt: now.toISOString() };
+    const projects = (['someday', 'waiting', 'archived'] as const).map((status, order) => ({
+        ...base, id: status, title: status, status, order, areaId: 'work', color: '#000000', tagIds: [],
+    }));
+    const task = (id: string, status: Task['status'], projectId?: string): Task => ({
+        ...base, id, title: id, status, projectId, areaId: projectId ? undefined : 'work', tags: [], contexts: [],
+    });
+    const tasks = [
+        task('idea', 'someday', 'someday'), task('loose', 'someday'), task('next', 'next', 'someday'),
+        task('finished', 'done', 'waiting'), task('stored', 'archived'), task('locked', 'done', 'archived'),
+    ];
+    const areas = ['work', 'home'].map((id, order) => ({ ...base, id, name: id, order }));
+    setStorageAdapter({ getData: async () => ({
+        tasks: [...tasks, { ...task('outside', list === 'someday' ? 'someday' : 'done'), areaId: 'home' }],
+        projects, areas, sections: [], settings: { filters: { areaIds: ['work'] } },
+    }), saveData: async () => undefined });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+    const state = useTaskStore.getState();
+    const desktop = buildThingsListContent({
+        list, now, tasks: state._allTasks.filter(task => task.areaId !== 'home'), projects: state._allProjects, areas,
+    }).groups
+        .flatMap(group => group.tasks.map(task => task.id)).sort();
+    expect(desktop).toEqual(list === 'someday' ? ['idea', 'loose'] : ['finished', 'locked', 'stored']);
+    const page = { offset: 0, limit: 20 };
+    const native = list === 'someday' ? unwrap(host.getSomedayView(page)) : unwrap(host.getDoneView(page));
+    expect(native.items.flatMap(item => item.type === 'task' ? [item.row.id] : []).sort()).toEqual(desktop);
+    const selection = unwrap(host.getBulkActions({ list: list === 'someday' ? list : 'done', taskIds: desktop }));
+    expect(selection.selectedIds.sort()).toEqual(desktop.filter(id => id !== 'locked'));
+    const searchQuery = list === 'someday' ? 'idea' : 'finished';
+    const filtered = { ...page, groupBy: 'project' as const, filters: { searchQuery } };
+    const result = list === 'someday' ? unwrap(host.getSomedayView(filtered)) : unwrap(host.getDoneView(filtered));
+    expect(result.items.flatMap(item => item.type === 'task' ? [item.row.id] : [])).toEqual([searchQuery]);
 });
 
 it('excludes repeat projections from selection and rejects stale windows after a capture', async () => {

@@ -1,4 +1,4 @@
-import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
+import { isTaskVisibleInArea, resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
 import type { DateFormatter } from './date';
 import type { FilterCriteria } from './types';
 import { formatTimeEstimateFilterLabel, isCustomTimeEstimate, TIME_ESTIMATE_OPTIONS } from './calendar-scheduling';
@@ -537,9 +537,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
         const areas = sortAreasForDisplay(state.areas);
         const areaById = new Map(areas.map((area) => [area.id, area]));
         const resolvedAreaFilter = resolveAreaFilterSelection(state.settings.filters, areas);
-        const projectById = new Map(state.projects.map((project) => [project.id, project]));
-        const visibleTasks = state.tasks.filter((task) => isTaskVisibleInArea(task, { areaById, projectById, resolvedAreaFilter }));
-        return { state, areas, areaById, resolvedAreaFilter, visibleTasks };
+        return { state, areas, areaById, resolvedAreaFilter };
     };
 
 
@@ -571,7 +569,9 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
         const now = new Date();
         const base = deps.revision(now);
         const data = cached('waiting', `${base}:${paramsKey(params)}`, () => {
-            const { state, areaById, resolvedAreaFilter, visibleTasks } = visibleContext();
+            const { state, areaById, resolvedAreaFilter } = visibleContext();
+            const projectById = new Map(state.projects.map((project) => [project.id, project]));
+            const visibleTasks = state.tasks.filter((task) => isTaskVisibleInArea(task, { areaById, projectById, resolvedAreaFilter }));
             const model = buildWaitingViewModel({
                 tasks: visibleTasks, projects: state.projects, resolvedAreaFilter, areaById, person: params.person, t,
             });
@@ -617,8 +617,9 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
         const now = new Date();
         const base = deps.revision(now);
         const data = cached('someday', `${base}:${paramsKey(params)}`, () => {
-            const { state, areaById, resolvedAreaFilter, visibleTasks } = visibleContext();
-            const tasks = selectSomedayTasks(visibleTasks);
+            const { state, areaById, resolvedAreaFilter } = visibleContext();
+            const members = selectSomedayTasks(state._allTasks, state._allProjects, now);
+            const tasks = members.filter(task => taskMatchesAreaFilterSelection(task, resolvedAreaFilter, state._projectsById, areaById));
             const options = buildSomedayFilterOptions({ tasks, projects: state.projects, areas: state.areas, settings: state.settings, t });
             const resolved = resolveListFilterState(params.filters, {
                 visibility: options.visibility,
@@ -634,8 +635,8 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                 criteria: resolved.criteria, searchQuery: resolved.searchQuery, filterChips: resolved.chips, t,
             };
             const model = buildSomedayViewModel(list);
-            const whole = resolved.hasActive || visibleTasks.length !== state.tasks.length ? buildSomedayViewModel({
-                ...list, tasks: selectSomedayTasks(state.tasks), resolvedAreaFilter: { included: [], excluded: [] },
+            const whole = resolved.hasActive || tasks.length !== members.length ? buildSomedayViewModel({
+                ...list, tasks: members, resolvedAreaFilter: { included: [], excluded: [] },
                 criteria: {}, searchQuery: '', filterChips: [],
             }) : model;
             const all = whole.groups
@@ -707,7 +708,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
         const data = cached(kind, `${base}:${paramsKey(params)}`, () => {
             const { state, areaById, resolvedAreaFilter } = visibleContext();
             const tasks = selectStatusListTasks({
-                kind, tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
+                kind, now, tasks: kind === 'done' ? state._allTasks : state.tasks, projects: state.projects, allProjects: state._allProjects,
                 resolvedAreaFilter, areaById, includeArchivedProjects: params.includeArchivedProjects,
             });
             const options = buildStatusListFilterOptions({ kind, tasks, allProjects: state._allProjects, areas: state.areas, settings: state.settings, t });
