@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { generateUUID } from './uuid';
 import { EMPTY_LIST_FILTER_STATE } from './list-filter-state';
 import { createNativeHostContract, type NativeHostResult, type NativeProjectDetailItem } from './native-host-contract';
 import { getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
@@ -47,6 +48,20 @@ beforeEach(() => {
     useTaskStore.setState(useTaskStore.getInitialState());
 });
 afterEach(() => setStorageAdapter(adapter));
+
+describe('project text edits', () => {
+    it.each(['title', 'notes'] as const)('protects the original %s while allowing a queued reversal and replay', async kind => {
+        const host = await open({ title: 'A', supportNotes: 'A' });
+        const write = (base: string, value: string) => host.runProjectEdit({
+            projectId: 'p', requestId: generateUUID(), base, ...(kind === 'title' ? { kind, title: value } : { kind, text: value }),
+        });
+        expect(unwrap(await write('A', 'B')).outcome).toBe('saved');
+        expect(unwrap(await write('A', 'B')).outcome).toBe('unchanged');
+        expect(await write('A', 'C')).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+        expect(unwrap(await write('B', 'A')).outcome).toBe('saved');
+        expect(useTaskStore.getState()._projectsById.get('p')).toMatchObject({ title: 'A', supportNotes: 'A' });
+    });
+});
 
 describe('project page order', () => {
     const active = ['active', 'starred', 'due-someday', 'section:a', 'a-active', 'section:b', 'b-active'];

@@ -21,7 +21,7 @@ import type { Project, ProjectFlowMode, ProjectRepeatUnit } from './types';
 
 
 export type NativeProjectEdit = { requestId: string; projectId: string } & (
-    | { kind: 'title'; title: string }
+    | { kind: 'title'; title: string; base: string }
     | { kind: 'status'; status: 'active' | 'waiting' | 'someday' }
     | { kind: 'type'; sequential: boolean }
     | { kind: 'scope'; scope: 'project' | 'section' }
@@ -30,7 +30,7 @@ export type NativeProjectEdit = { requestId: string; projectId: string } & (
     | { kind: 'area'; areaId: string | null }
     | { kind: 'color'; colorOverride: string | null }
     | { kind: 'tag'; tag: string; present: boolean }
-    | { kind: 'notes'; text: string }
+    | { kind: 'notes'; text: string; base: string }
     | { kind: 'date'; field: 'startDate' | 'dueDate' | 'reviewAt'; value: string | null; opened: string | null }
     | { kind: 'repeat'; count: number | null; unit: ProjectRepeatUnit | null }
     | { kind: 'sectionCreate'; title: string }
@@ -80,7 +80,8 @@ const valid = (input: unknown): input is NativeProjectEdit => {
     const edit = input as Json;
     if (typeof edit.requestId !== 'string' || !UUID.test(edit.requestId) || !id(edit.projectId)) return false;
     switch (edit.kind) {
-        case 'title': case 'sectionCreate': return keys(edit, ['title']) && text(edit.title);
+        case 'title': return keys(edit, ['title', 'base']) && text(edit.title) && text(edit.base);
+        case 'sectionCreate': return keys(edit, ['title']) && text(edit.title);
         case 'status': return keys(edit, ['status']) && ['active', 'waiting', 'someday'].includes(edit.status as string);
         case 'type': return keys(edit, ['sequential']) && typeof edit.sequential === 'boolean';
         case 'scope': return keys(edit, ['scope']) && (edit.scope === 'project' || edit.scope === 'section');
@@ -89,7 +90,7 @@ const valid = (input: unknown): input is NativeProjectEdit => {
         case 'color': return keys(edit, ['colorOverride']) && edit.colorOverride !== undefined && isValidProjectColorOverride(edit.colorOverride);
         case 'area': return keys(edit, ['areaId']) && (edit.areaId === null || id(edit.areaId));
         case 'tag': return keys(edit, ['tag', 'present']) && text(edit.tag) && typeof edit.present === 'boolean';
-        case 'notes': return keys(edit, ['text']) && text(edit.text, 2_000_000);
+        case 'notes': return keys(edit, ['text', 'base']) && text(edit.text, 2_000_000) && text(edit.base, 2_000_000);
         case 'date': return keys(edit, ['field', 'value', 'opened']) && ['startDate', 'dueDate', 'reviewAt'].includes(edit.field as string)
             && (edit.value === null || text(edit.value, 100)) && (edit.opened === null || (edit.field === 'reviewAt' && text(edit.opened, 100)));
         case 'repeat': return keys(edit, ['count', 'unit']) && (edit.count === null ? edit.unit === null
@@ -247,6 +248,10 @@ export function createProjectEditMethods(deps: {
             case 'title': {
                 const read = await options('getProjectRenameOptions');
                 if (!read.ok) return read;
+                const stored = token(read.value).title ?? '';
+                if (stored !== edit.base && stored !== edit.title) {
+                    return { ok: true, value: { conflict: 'Project title changed while editing' } };
+                }
                 return { ok: true, value: read.value.canRename === false ? { outcome: 'blocked' }
                     : { command: 'ProjectRename', request: { ...base, title: edit.title, expected: token(read.value) } } };
             }
@@ -314,6 +319,10 @@ export function createProjectEditMethods(deps: {
             case 'notes': {
                 const read = await options('getProjectNotesEditOptions');
                 if (!read.ok) return read;
+                const stored = token(read.value).supportNotes ?? '';
+                if (stored !== edit.base && stored !== edit.text) {
+                    return { ok: true, value: { conflict: 'Project notes changed while editing' } };
+                }
                 return { ok: true, value: read.value.canEdit === false ? { outcome: 'blocked' }
                     : { command: 'ProjectNotesWrite', request: { ...base, text: edit.text, expected: token(read.value) } } };
             }

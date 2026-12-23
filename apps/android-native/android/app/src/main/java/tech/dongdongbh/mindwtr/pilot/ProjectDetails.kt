@@ -96,14 +96,15 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     var raw by mutableStateOf<JSONObject?>(null); private set
     var notesFullscreen by mutableStateOf(false)
 
-    var notesDraft by mutableStateOf<String?>(null)
-
-    var titleDraft by mutableStateOf<String?>(null)
-
-    private var sentTitle: String? = null
-
-    private var openedTitle: String? = null
-    private var sentNotes: String? = null
+    private val drafts = mutableMapOf<String, Pair<ProjectText, ProjectText>>()
+    private var title by mutableStateOf(ProjectText())
+    private var notes by mutableStateOf(ProjectText())
+    val titleDraft get() = title.draft
+    val notesDraft get() = notes.draft
+    fun typeTitle(text: String, stored: String) = title.type(text, stored)
+    fun typeNotes(text: String) = notes.type(text, storedNotes())
+    fun sawTitle(stored: String) = title.observe(stored)
+    private fun storedTitle() = shell.project?.takeIf { it.projectId == projectId }?.header?.title
 
     var notesView by mutableStateOf<JSONObject?>(null); private set
     var areaPicker by mutableStateOf<JSONObject?>(null); private set
@@ -275,14 +276,16 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         if (id == projectId) return
 
         storeTyped()
-        titleDraft = null
-        sentTitle = null
-        openedTitle = id?.let { shell.projects?.title(it) }
-        sentNotes = null
+        projectId?.let { previous ->
+            if (titleDraft != null || notesDraft != null) drafts[previous] = title to notes
+        }
+        val fields = id?.let(drafts::remove)
+        title = fields?.first ?: ProjectText()
+        notes = fields?.second ?: ProjectText()
         replies.close()
         projectId = id
         raw = null; notesFullscreen = false
-        notesDraft = null; notesView = null; areaPicker = null; colorPicker = null; colorStored = null; tagPicker = null; tagDraft = ""; datePicker = null
+        notesView = null; areaPicker = null; colorPicker = null; colorStored = null; tagPicker = null; tagDraft = ""; datePicker = null
         repeatDraft = null; repeatError = null
         calendarStored = null; calendarOptions = null; calendarLoading = false; calendarSaveFailed = false
         calendarPicker = false; calendarQuery = ""; calendarLoadedFor = null
@@ -315,7 +318,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
             raw = reply
             repeatDraft?.let { (count, unit) -> if (repeatError == null && !projectRepeatDirty(count, unit, savedRepeat(reply.getJSONObject("repeat")))) repeatDraft = null }
 
-            if (notesDraft == storedNotes()) notesDraft = null
+            notes.observe(storedNotes())
         }
     }
 
@@ -492,18 +495,23 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun sawTitle(stored: String) { if (openedTitle == null) openedTitle = stored }
+    fun commitTitle() = commitText(title, "title")
 
-
-    fun commitTitle(stored: String) {
-        titleToStore(titleDraft, titleBase(sentTitle, openedTitle, stored))?.let { titleDraft = it; rename(it) }
-    }
-
-    fun rename(title: String, projectId: String? = this.projectId) {
-        val text = title.trim()
-        if (text.isEmpty()) return
-        if (projectId == this.projectId) sentTitle = text
-        edit(projectId, "title") { put("title", text) }
+    private fun commitText(field: ProjectText, kind: String) {
+        val id = projectId ?: return
+        val change = field.submit(trim = kind == "title") ?: return
+        edit(id, kind, answer = { reply ->
+            field.answered(change, reply.optString("outcome") != "blocked")
+            if (projectId == id) {
+                if (kind == "title") storedTitle()?.let(field::observe) else raw?.let { field.observe(storedNotes()) }
+            }
+        }, refused = { message ->
+            field.answered(change, false)
+            shell.showToast(t("common.error"), message, "error")
+        }) {
+            put("base", change.base)
+            put(if (kind == "title") "title" else "text", change.text)
+        }
     }
 
 
@@ -553,7 +561,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     fun openActions() {
         storeTyped()
         actionsOpen = true
-        readConvert("convertRow", null, shell.projects?.title(projectId.orEmpty()).orEmpty()) { convertRow = it.getJSONObject("row") }
+        readConvert("convertRow", null, storedTitle().orEmpty()) { convertRow = it.getJSONObject("row") }
     }
 
     private fun readConvert(kind: String, destination: String?, title: String, done: (JSONObject) -> Unit) {
@@ -568,7 +576,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         storeTyped()
         actionsOpen = false
         convertDestination = null; convertConfirm = false
-        convertTitle = titleDraft?.trim()?.ifEmpty { null } ?: shell.projects?.title(projectId.orEmpty()).orEmpty()
+        convertTitle = titleDraft?.trim()?.ifEmpty { null } ?: storedTitle().orEmpty()
         readConvert("convert", null, convertTitle) { convert = it }
     }
 
@@ -592,11 +600,8 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     internal fun storeTyped() {
-        val id = projectId ?: return
-        for ((kind, text) in editsOnLeave(titleDraft, titleBase(sentTitle, openedTitle, shell.projects?.title(id)), notesDraft,
-            sentNotes ?: raw?.let { storedNotes() })) {
-            if (kind == "projectRename") rename(text, id) else writeNotes(text, id)
-        }
+        commitTitle()
+        commitNotes()
     }
 
 
@@ -713,17 +718,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun commitNotes() {
-        val text = notesDraft ?: return
-        if (text == storedNotes()) { notesDraft = null; return }
-        writeNotes(text, projectId)
-    }
-
-    private fun writeNotes(text: String, projectId: String?) {
-        if (projectId == this.projectId) sentNotes = text
-        edit(projectId, "notes") { put("text", text) }
-    }
-
+    fun commitNotes() = commitText(notes, "notes")
 
     fun setDate(field: String, day: String?, opened: String? = null) {
         datePicker = null
@@ -984,7 +979,7 @@ internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSON
 
             val draft = remember { MarkdownDraft(notesDraft ?: storedNotes()) }
             draft.sync(notesDraft ?: storedNotes())
-            val store = { text: String -> notesDraft = text }
+            val store = { text: String -> typeNotes(text) }
             if (editing) {
                 val shape = Corners.controlShape
 
@@ -1374,16 +1369,37 @@ internal class WriteQueue<T>(private val start: (T, () -> Unit) -> Boolean) {
 }
 
 
-internal fun titleToStore(typed: String?, stored: String?): String? =
-    typed?.trim()?.takeIf { it.isNotEmpty() && it != stored?.trim() }
+internal class ProjectText {
+    class Change(val base: String, val text: String)
+    var draft by mutableStateOf<String?>(null); private set
+    private var base: String? = null
+    private var pending: Change? = null
 
+    fun type(text: String, stored: String) {
+        if (draft == null) base = stored
+        draft = text
+    }
 
-internal fun titleBase(sent: String?, opened: String?, stored: String?): String? = sent ?: opened ?: stored
+    fun observe(stored: String) {
+        if (pending == null && draft == stored) {
+            draft = null
+            base = null
+        }
+    }
 
+    fun submit(trim: Boolean): Change? {
+        val text = draft?.let { if (trim) it.trim() else it } ?: return null
+        val from = pending?.text ?: base ?: return null
+        if (trim && text.isEmpty() || text == from) return null
+        draft = text
+        return Change(from, text).also { pending = it }
+    }
 
-internal fun editsOnLeave(title: String?, storedTitle: String?, notes: String?, storedNotes: String?): List<Pair<String, String>> = buildList {
-    titleToStore(title, storedTitle)?.let { add("projectRename" to it) }
-    if (notes != null && storedNotes != null && notes != storedNotes) add("projectNotes" to notes)
+    fun answered(change: Change, saved: Boolean) {
+        if (pending !== change) return
+        pending = null
+        if (saved) base = change.text
+    }
 }
 
 
