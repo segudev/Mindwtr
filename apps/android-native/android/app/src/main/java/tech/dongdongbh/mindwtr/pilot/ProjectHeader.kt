@@ -50,8 +50,8 @@ import kotlinx.coroutines.flow.first
 internal fun ProjectTitle(model: InboxViewModel, projectId: String, detail: ProjectDetail?) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
     val focus = LocalFocusManager.current
-    val row = model.projects?.row(projectId)?.first
-    val stored = model.projects?.title(projectId).orEmpty()
+    val row = detail?.header
+    val stored = row?.title.orEmpty()
     val archived = detail?.readOnly != false
     LaunchedEffect(stored, titleDraft) { if (titleDraft == stored) titleDraft = null }
     LaunchedEffect(projectId) { sawTitle(stored) }
@@ -106,7 +106,7 @@ internal fun ProjectNotes(model: InboxViewModel, projectId: String, archived: Bo
             }
         }
     }
-    if (notesFullscreen && !archived) NotesFullscreen(model, model.projects?.title(projectId).orEmpty()) { model.followMarkdownLink(context, it) }
+    if (notesFullscreen && !archived) NotesFullscreen(model, model.project?.header?.title.orEmpty()) { model.followMarkdownLink(context, it) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

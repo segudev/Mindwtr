@@ -15,7 +15,7 @@ export type ProjectPageItem =
 export type ProjectPageInput = ProjectTaskQuery & {
     project: Project;
     projects: readonly Project[];
-    visibleTasks: readonly Task[];
+    references: readonly Task[];
     sections: readonly Section[];
     allSections: readonly Section[];
     collapsedSectionIds: ReadonlySet<string>;
@@ -26,11 +26,14 @@ export type ProjectPageInput = ProjectTaskQuery & {
     t: (key: string) => string;
 };
 
-function selectProjectReferences({ project, visibleTasks, criteria, searchQuery, sortBy, resolveTags }: ProjectPageInput): Task[] {
+export function projectReferenceTasks(project: Project, visibleTasks: readonly Task[]): Task[] {
     const projectTags = new Set((project.tagIds ?? []).map((tag) => tag.toLowerCase()));
-    const references = visibleTasks.filter((task) => !task.deletedAt && task.status === 'reference'
-        && (task.projectId === project.id || task.tags?.some((tag) => projectTags.has(tag.toLowerCase())))
-        && taskMatchesFilterSelections(resolveTags ? { ...task, tags: resolveTags(task).tags } : task, { criteria, searchQuery }));
+    return visibleTasks.filter((task) => !task.deletedAt && task.status === 'reference'
+        && (task.projectId === project.id || task.tags?.some((tag) => projectTags.has(tag.toLowerCase()))));
+}
+
+function selectProjectReferences({ references: candidates, criteria, searchQuery, sortBy, resolveTags }: ProjectPageInput): Task[] {
+    const references = candidates.filter((task) => taskMatchesFilterSelections(resolveTags ? { ...task, tags: resolveTags(task).tags } : task, { criteria, searchQuery }));
     return sortBy === 'default' ? sortProjectTasksByOrder(references) : sortTasksBy(references, sortBy);
 }
 

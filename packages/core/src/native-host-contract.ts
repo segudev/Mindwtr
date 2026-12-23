@@ -565,7 +565,7 @@ const projectMoves = (view: NativeProjectsView): NativeProjectMoves => {
 export type NativeProjectDetailItem =
     | { type: 'section'; kind: ProjectPageSectionKind; id: string; title: string; count: number; collapsed: boolean | null; flowLabel?: string }
 
-    | { type: 'task'; row: NativeTaskRow; sectionId: string | null; sequenceCue: ProjectSequenceTaskCue | null };
+    | { type: 'task'; externalReference?: true; row: NativeTaskRow; sectionId: string | null; sequenceCue: ProjectSequenceTaskCue | null };
 export type NativeProjectDetail = {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
     revision: string;
@@ -573,6 +573,7 @@ export type NativeProjectDetail = {
     projectId: string;
 
     projectRevision: string;
+    project: NativeListedProjectRow;
     readOnly: boolean;
     completionBlocked?: true;
     metadata: ProjectDetailsMetadata;
@@ -1433,6 +1434,7 @@ export function createNativeHostContract(options: {
             mutationRevision: projectMutationRevision(),
             projectId,
             projectRevision: revisionOf(savedProject),
+            project: listedProjectRow(now)(savedProject),
             readOnly: detail.readOnly,
             ...(!detail.readOnly && !canCompleteProject(savedProject) ? { completionBlocked: true } : {}),
             metadata: detail.metadata,
@@ -1444,6 +1446,7 @@ export function createNativeHostContract(options: {
                     : {
                         type: 'task',
 
+                        ...(item.task.projectId !== projectId ? { externalReference: true } : {}),
                         row: toNativeTaskRow(item.task, detail.projectTitles, rowMeta(item.task, now, {
                             hideProjectMeta: true,
                             sequenceCue: detail.cues.get(item.task.id),

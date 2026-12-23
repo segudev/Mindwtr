@@ -1,6 +1,6 @@
 import { tagResolver } from './tag-rules';
 import type { AppData, Task } from './types';
-import { buildProjectPageModel } from './project-page-model';
+import { buildProjectPageModel, projectReferenceTasks } from './project-page-model';
 import { getProjectDetailTaskListOptions, selectProjectTaskListTasks } from './project-task-list-model';
 import { resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
 import { selectVisibleAreas, selectVisibleSections, selectVisibleTasks } from './store-helpers';
@@ -45,7 +45,8 @@ export const nativeProjectTaskSources = (data: NativeProjectTaskListData, projec
         includeArchived: options.includeArchived, includeDone: options.includeDone, isVisible });
     const pageTasks = selectProjectTaskListTasks(projectTasks, { projectId, statusFilter: 'all',
         includeArchived: true, includeDone: true, isVisible });
-    return { project, options, projectTasks, filterableTasks, pageTasks };
+    const references = projectReferenceTasks(project, selectVisibleTasks(data.tasks)).filter(isVisible);
+    return { project, options, projectTasks, filterableTasks: [...filterableTasks, ...references], pageTasks, references };
 };
 export type NativeProjectTaskSources = NonNullable<ReturnType<typeof nativeProjectTaskSources>>;
 export const nativeProjectFilterVisibility = (sources: NativeProjectTaskSources, settings: AppData['settings']) =>
@@ -57,7 +58,7 @@ export const nativeProjectPageModel = (data: NativeProjectTaskListData, sources:
     resolved: Pick<ResolvedListFilter, 'criteria' | 'searchQuery' | 'hasActive'>, now: Date, t: (key: string) => string) => {
     const projectSortBy = resolveTaskSortByForFeatures(sources.project.taskSortBy ?? 'default', data.settings);
     return buildProjectPageModel({ resolveTags: tagResolver(data.projects, data.areas ?? [], data.settings), project: sources.project,
-        projects: data.projects, tasks: sources.pageTasks, visibleTasks: selectVisibleTasks(data.tasks),
+        projects: data.projects, tasks: sources.pageTasks, references: sources.references,
         sections: selectVisibleSections(data.sections ?? []), allSections: data.sections ?? [],
         criteria: resolved.criteria, searchQuery: resolved.searchQuery,
         sortBy: resolveNonDoneTaskSortBy(projectSortBy, data.settings), projectOrder: sources.options.enableProjectReorder,

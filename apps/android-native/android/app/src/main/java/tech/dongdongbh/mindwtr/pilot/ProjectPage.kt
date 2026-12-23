@@ -155,10 +155,11 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
                         null -> Spacer(Modifier.height(32.dp))
                         is DetailSection -> ProjectSectionEntry(model, entry, completable)
                         is DetailTask -> {
-                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable)
-                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable) { task, open ->
-                                TaskRowItem(model, task, status = RowStatus.Icon, completable = completable,
-                                    available = entry.sequenceCue == "available", actions = actions, open = open)
+                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable || entry.externalReference)
+                            val blocked = entry.externalReference && (!completable || menu.projectBulk != null)
+                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable && !blocked) { task, open ->
+                                TaskRowItem(model, task, status = if (blocked) RowStatus.Hidden else RowStatus.Icon, completable = completable && !blocked,
+                                    available = entry.sequenceCue == "available", actions = actions, open = open, blocked = blocked)
                             }
                         }
                     }
@@ -198,7 +199,7 @@ private fun ProjectToolbar(model: InboxViewModel, detail: ProjectDetail?, titled
     val shown by remember(titled) { derivedStateOf { titled || progress() > 0f } }
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), failedAction == null) { backFromProject() }
-        if (shown) Text(projects?.title(openProjectId.orEmpty()).orEmpty(), style = rnText(16, 600), color = LocalTheme.current.colors.text, maxLines = 1,
+        if (shown) Text(detail?.header?.title.orEmpty(), style = rnText(16, 600), color = LocalTheme.current.colors.text, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp).graphicsLayer { alpha = progress() }.clearAndSetSemantics { })
         else Spacer(Modifier.weight(1f))

@@ -32,8 +32,8 @@ const tasks = [
     task('newly-done', 9, { status: 'done', completedAt: '2026-01-02T10:00:00.000Z' }),
 ];
 
-const open = async (fields: Partial<Project> = {}, rows = tasks) => {
-    const data: AppData = { tasks: rows, projects: [{ ...project, ...fields }], sections: [section('b', 1), section('a', 0)], areas: [], settings: {} };
+const open = async (fields: Partial<Project> = {}, rows = tasks, extra: Partial<AppData> = {}) => {
+    const data: AppData = { tasks: rows, projects: [{ ...project, ...fields }], sections: [section('b', 1), section('a', 0)], areas: [], settings: {}, ...extra };
     setStorageAdapter({ getData: async () => structuredClone(data), saveData: async () => undefined });
     const host = createNativeHostContract();
     unwrap(await host.activate({ writeSafetyReady: true }));
@@ -72,6 +72,40 @@ describe('project page order', () => {
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         const selected = unwrap(host.getBulkActions({ list: 'project', params: { ...page, filterSheetOpen: false }, taskIds: tasks.map(({ id }) => id) })).selectedIds;
         expect([...selected].sort()).toEqual(active.filter((id) => !id.includes(':')).sort());
+    });
+
+    it('returns title and progress independent of project list filters', async () => {
+        const host = await open({ title: 'Plans' });
+        const detail = unwrap(host.getProjectDetailFilterView({ ...page, offset: 0, limit: 1 }));
+        expect(detail.project).toMatchObject({ title: 'Plans', progress: { completed: 2, total: 10 } });
+    });
+
+    it('shows owned and tagged references and their tokens, but only selects owned rows', async () => {
+        const rows = [
+            task('owned', 1, { status: 'reference', tags: ['#owned'] }),
+            task('linked', 2, { status: 'reference', projectId: undefined, tags: ['#Work', '#linked'] }),
+            task('unrelated', 3, { status: 'reference', projectId: undefined, tags: ['#other'] }),
+        ];
+        const host = await open({ tagIds: ['#work'] }, rows);
+        const detail = unwrap(host.getProjectDetailFilterView({ ...page, offset: 0, limit: 50 }));
+        expect(ids(detail.items)).toContain('owned');
+        expect(detail.items).toContainEqual(expect.objectContaining({ externalReference: true, row: expect.objectContaining({ id: 'linked' }) }));
+        expect(ids(detail.items)).not.toContain('unrelated');
+        const tokens = unwrap(host.getProjectDetailFilterOptions({ ...page, picker: 'tokens', query: '', offset: 0, limit: 50 }));
+        expect(tokens.items.map(item => item.value)).toEqual(expect.arrayContaining(['#owned', '#linked']));
+        const bulk = unwrap(host.getBulkActions({ list: 'project', params: { ...page, filterSheetOpen: false }, taskIds: ['owned', 'linked'] }));
+        expect(bulk.selectedIds).toEqual(['owned']);
+        expect(bulk.selectableCount).toBe(1);
+    });
+
+    it('excludes references and tokens outside the selected area', async () => {
+        const host = await open({ tagIds: ['#work'] }, [task('other', 1, { status: 'reference', projectId: 'q', tags: ['#work'] })], {
+            projects: [{ ...project, tagIds: ['#work'] }, { ...project, id: 'q', areaId: 'other' }],
+            areas: [{ ...base, id: 'other', name: 'Other', order: 0, color: '#000000' }],
+            settings: { filters: { excludedAreaIds: ['other'] } },
+        });
+        expect(ids(unwrap(host.getProjectDetailFilterView({ ...page, offset: 0, limit: 50 })).items)).not.toContain('other');
+        expect(unwrap(host.getProjectDetailFilterOptions({ ...page, picker: 'tokens', query: '', offset: 0, limit: 50 })).total).toBe(0);
     });
 
     it('applies a chosen sort inside each group', async () => {

@@ -142,13 +142,13 @@ sealed interface DetailItem {
 
 data class DetailSection(val kind: String, val id: String, val title: String, val count: Int, val collapsed: Boolean?,
                          val flowLabel: String?) : DetailItem
-data class DetailTask(val row: TaskRow, val sequenceCue: String?) : DetailItem
+data class DetailTask(val row: TaskRow, val sequenceCue: String?, val externalReference: Boolean = false) : DetailItem
 
 
 data class ProjectDetail(val revision: String, val projectId: String, val readOnly: Boolean, val total: Int, val items: List<DetailItem>,
                          val metadata: JSONObject? = null, val controls: JSONObject? = null,
 
-                         val listFilters: JSONObject? = null, val drag: JSONObject? = null) {
+                         val listFilters: JSONObject? = null, val drag: JSONObject? = null, val header: ProjectRow? = null) {
 
     fun append(window: JSONObject): ProjectDetail {
         val next = parse(window)
@@ -161,7 +161,7 @@ data class ProjectDetail(val revision: String, val projectId: String, val readOn
             check(json.getInt("version") == 1) { "Unsupported core contract" }
             val items = json.getJSONArray("items")
             return ProjectDetail(json.getString("revision"), json.getString("projectId"), json.getBoolean("readOnly"),
-                json.getInt("total"), metadata = json.optJSONObject("metadata"),
+                json.getInt("total"), header = json.getJSONObject("project").projectRow(), metadata = json.optJSONObject("metadata"),
                 controls = json.optJSONObject("controls"), drag = json.optJSONObject("drag"),
                 listFilters = json.optJSONObject("filters")?.let { filters -> JSONObject().put("filters", filters).put("chips", json.optJSONArray("chips") ?: JSONArray())
                     .put("filterButtonLabel", json.optString("filterButtonLabel")).put("empty", json.opt("empty") ?: JSONObject.NULL) },
@@ -171,7 +171,7 @@ data class ProjectDetail(val revision: String, val projectId: String, val readOn
                             DetailSection(item.getString("kind"), item.getString("id"), item.getString("title"), item.getInt("count"),
                                 if (item.isNull("collapsed")) null else item.getBoolean("collapsed"), item.menuText("flowLabel"))
                         } else {
-                            DetailTask(item.getJSONObject("row").taskRow(), if (item.isNull("sequenceCue")) null else item.getString("sequenceCue"))
+                            DetailTask(item.getJSONObject("row").taskRow(), item.menuText("sequenceCue"), item.optBoolean("externalReference"))
                         }
                     }
                 })
