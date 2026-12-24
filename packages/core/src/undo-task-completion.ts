@@ -21,6 +21,8 @@ export function formatTaskMovedMessage(t: TranslateFn, title: string, status: Ta
     });
 }
 
+export type TaskListPosition = Pick<Task, 'focusOrder' | 'boardOrder'>;
+
 const STALE_RESTORE = 'STALE_REVISION: The task changed on another device after this action; it was not undone';
 
 
@@ -45,7 +47,7 @@ export function undoTaskCompletion(
     taskId: string,
     previousStatus: TaskStatus,
     wasFocusedToday: boolean,
-    options: { restoreUpdates?: Partial<Task>; expected?: Task } = {},
+    options: { restoreUpdates?: Partial<Task>; expected?: Task; position?: TaskListPosition } = {},
 ): Promise<void> {
     return runStoreCommand(() => undoTaskCompletionNow(taskId, previousStatus, wasFocusedToday, options));
 }
@@ -54,7 +56,7 @@ async function undoTaskCompletionNow(
     taskId: string,
     previousStatus: TaskStatus,
     wasFocusedToday: boolean,
-    options: { restoreUpdates?: Partial<Task>; expected?: Task },
+    options: { restoreUpdates?: Partial<Task>; expected?: Task; position?: TaskListPosition },
 ): Promise<void> {
     if (options.restoreUpdates && changedElsewhere(taskId)) throw new Error(STALE_RESTORE);
     const state = useTaskStore.getState();
@@ -95,7 +97,7 @@ async function undoTaskCompletionNow(
 
     const {
         isFocusedToday: _restoreFocusedToday,
-        focusOrder: previousFocusOrder,
+        focusOrder: previousFocusOrder = options.position?.focusOrder,
         ...restoreUpdates
     } = options.restoreUpdates ?? {};
     if (options.expected && !sameRevision(useTaskStore.getState()._tasksById.get(taskId), options.expected)) {
@@ -109,7 +111,7 @@ async function undoTaskCompletionNow(
             isFocusedToday: false,
             focusOrder: undefined,
         }))
-        : await Promise.resolve(state.moveTask(taskId, previousStatus));
+        : await Promise.resolve(state.updateTask(taskId, { ...options.position, status: previousStatus }));
     if (!moveResult.success) {
         if (generatedOccurrence && !editedOccurrence) {
             await Promise.resolve(useTaskStore.getState().restoreTask(generatedOccurrence.id));

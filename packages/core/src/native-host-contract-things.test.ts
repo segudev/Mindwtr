@@ -4,6 +4,7 @@ import { isProjectedRecurringTask } from './recurrence';
 import { flushPendingSave, getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getThingsDay, getThingsUpcomingDays } from './things-lists';
 import { buildThingsListContent } from './things-lists-model';
+import { taskRevisionOf } from './native-request-receipts';
 import type { AppData, Project, Task } from './types';
 
 const adapter = getStorageAdapter();
@@ -481,4 +482,20 @@ it('offers every area and project as a destination, wherever the task is now', a
     expect(unwrap(host.getDestinationPicker({})).selected).toBeNull();
     expect(host.getDestinationPicker({ taskId: 'gone' }).ok).toBe(false);
     expect(unwrap(host.getTaskEditorModel({ id: 'task' })).options.projects.map(row => row.id)).toContain('report');
+});
+
+it.each([false, true])('undoes a completion back to its place in Today and the project lists (starred: %s)', async (starred) => {
+    const { host } = await dropFixture();
+    const store = useTaskStore.getState();
+    const orders = { three: 0, one: 1, two: 2 };
+    for (const [id, order] of Object.entries(orders)) {
+        await store.updateTask(id, { focusOrder: order, boardOrder: order, ...(starred && id === 'one' ? { isFocusedToday: true, focusOrder: order } : {}) });
+    }
+    const read = () => unwrap(host.getThingsListView({ list: 'today', limit: 10, offset: 0 })).items.map(item => item.type === 'task' && item.row.id);
+    const before = read();
+    expect(before).toEqual(['three', 'one', 'two']);
+    const { undo } = unwrap(await host.completeTask({ id: 'one', taskRevision: taskRevisionOf(useTaskStore.getState()._tasksById.get('one')!) }));
+    unwrap(await host.undoTaskCompletion({ id: 'one', ...JSON.parse(JSON.stringify(undo)) }));
+    expect(read()).toEqual(before);
+    expect(useTaskStore.getState()._tasksById.get('one')).toMatchObject({ status: 'next', isFocusedToday: starred, focusOrder: 1, boardOrder: 1 });
 });

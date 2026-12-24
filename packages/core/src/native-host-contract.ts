@@ -104,7 +104,7 @@ import { isTaskCancelled, isTaskFinished } from './task-status';
 import { buildTaskRowMeta, getTaskRowMetaValidUntil, resolveTaskRowFeatures, resolveTaskRowLookup, type TaskRowMeta, type TaskRowMetaInput } from './task-row-meta';
 import type { ProjectDeadlineBoost } from './task-utils';
 import { getEnglishI18nValue, resolveI18nText, tFallback, translate } from './i18n';
-import { formatTaskMarkedDoneMessage, restoreTaskSnapshot, undoTaskCompletion } from './undo-task-completion';
+import { formatTaskMarkedDoneMessage, restoreTaskSnapshot, undoTaskCompletion, type TaskListPosition } from './undo-task-completion';
 import { logInfo, logWarn } from './logger';
 import type { Language } from './i18n';
 import type { Area, Attachment, ChecklistItem, Project, RecurrenceWeekday, RelativeStartOffsetUnit, Task, TaskPriority, TaskStatus, TimeEstimate } from './types';
@@ -2999,7 +2999,7 @@ export function createNativeHostContract(options: {
 
         async completeTask(input: { id: string; taskRevision?: string }): Promise<NativeHostResult<{
             id: string;
-            undo?: { previousStatus: TaskStatus; wasFocusedToday: boolean; taskRevision: string };
+            undo?: { previousStatus: TaskStatus; wasFocusedToday: boolean; taskRevision: string } & TaskListPosition;
             toast?: { message: string; undoLabel: string };
         }>> {
             const ready = readiness();
@@ -3035,7 +3035,10 @@ export function createNativeHostContract(options: {
                     if (!completed) return { ok: true, value: { id: input.id } };
                     return { ok: true, value: {
                         id: input.id,
-                        undo: { previousStatus: task.status, wasFocusedToday: task.isFocusedToday === true, taskRevision: taskRevisionOf(completed) },
+                        undo: {
+                            previousStatus: task.status, wasFocusedToday: task.isFocusedToday === true, taskRevision: taskRevisionOf(completed),
+                            focusOrder: task.focusOrder, boardOrder: task.boardOrder,
+                        },
                         toast: { message: formatTaskMarkedDoneMessage(translate, task.title), undoLabel: tFallback(translate, 'common.undo', 'Undo') },
                     } };
                 }
@@ -3047,12 +3050,13 @@ export function createNativeHostContract(options: {
             }
         },
 
-        async undoTaskCompletion(input: { id: string; previousStatus: TaskStatus; wasFocusedToday: boolean; taskRevision: string }): Promise<NativeHostResult<{ id: string }>> {
+        async undoTaskCompletion(input: { id: string; previousStatus: TaskStatus; wasFocusedToday: boolean; taskRevision: string } & TaskListPosition): Promise<NativeHostResult<{ id: string }>> {
             const ready = readiness();
             if (!ready.ok) return ready;
             if (!input || typeof input.id !== 'string' || !input.id.trim() || !TASK_STATUSES.includes(input.previousStatus)
-                || input.previousStatus === 'done' || typeof input.wasFocusedToday !== 'boolean' || !isRevision(input.taskRevision)) {
-                return fail('INVALID_INPUT', 'Task ID, its status before completion, its star and the completion revision are required');
+                || input.previousStatus === 'done' || typeof input.wasFocusedToday !== 'boolean' || !isRevision(input.taskRevision)
+                || [input.focusOrder, input.boardOrder].some((order) => order !== undefined && !Number.isFinite(order))) {
+                return fail('INVALID_INPUT', 'Task ID, its status before completion, its star, its list position and the completion revision are required');
             }
             const task = useTaskStore.getState()._tasksById.get(input.id);
             if (!task || task.deletedAt) return fail('TASK_NOT_FOUND', 'Task not found');
@@ -3063,7 +3067,9 @@ export function createNativeHostContract(options: {
                     return fail('STALE_REVISION', 'The task changed after it was marked done; it was not undone');
                 }
                 try {
-                    await undoTaskCompletion(input.id, input.previousStatus, input.wasFocusedToday);
+                    await undoTaskCompletion(input.id, input.previousStatus, input.wasFocusedToday, {
+                        position: { focusOrder: input.focusOrder, boardOrder: input.boardOrder },
+                    });
                 } catch (error) {
                     const failure = useTaskStore.getState().persistenceFailure;
                     return fail(failure ? 'SAVE_FAILED' : 'ACTION_FAILED', failure?.message ?? (error instanceof Error ? error.message : String(error)));
