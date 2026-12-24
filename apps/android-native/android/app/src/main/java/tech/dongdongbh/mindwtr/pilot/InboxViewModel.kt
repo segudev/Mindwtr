@@ -400,6 +400,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 }
             }
 
+            "captures" -> menu.whenIdle { if (writable) refreshAll() }
+
             "calendarFeed" -> {
                 val slot = event.optString("slot")
                 val shown = menu.list ?: return

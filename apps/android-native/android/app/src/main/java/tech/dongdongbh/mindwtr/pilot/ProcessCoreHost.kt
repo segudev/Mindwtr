@@ -425,6 +425,8 @@ internal object ProcessCoreHost {
 
             runCatching { CoreWork.owedUploads(app).add(ingested) }.onFailure { Log.w(CoreHost.TAG, "Native Android owed upload count not stored", it) }
             runtime.logLine("Native Android queue drain", JSONObject().put("outcome", "drained").put("ingested", ingested))
+            // An open app has already read its lists; without this it shows them without the new captures.
+            if (ingested > 0) dispatch(JSONObject().put("type", "captures"))
             drained
         } catch (error: Throwable) {
             val message = error.message ?: error.javaClass.simpleName
