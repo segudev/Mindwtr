@@ -60,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,6 +92,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -200,6 +202,9 @@ fun TaskRowItem(
         restore = restore?.let { RowTick(it.label) { runSwipe(it) } })
     val lead = with(LocalDensity.current) { ((ROW_HEIGHT - taskTitleStyle.lineHeight.toDp()) / 2).coerceAtLeast(4.dp) }
     val faded = rememberProgress(done && !theme.isEink)
+    val titleLayout = remember { arrayOfNulls<TextLayoutResult>(1) }
+    val play = rememberDonePlay(task.id, ticked == true && !selecting) { titleLayout[0] }
+    val around = if (play?.effect == DoneEffect.Dust) Modifier.graphicsLayer { alpha = play.around() } else Modifier
     SwipeRow(swipeRight, swipeLeft, runSwipe) {
         Row(
             Modifier.fillMaxWidth().then(if (LocalLifted.current) Modifier else Modifier.background(c.bg))
@@ -211,17 +216,17 @@ fun TaskRowItem(
                 .heightIn(min = ROW_HEIGHT)
                 .padding(start = if (boxed) 0.dp else 16.dp, end = if (statusDot || showStar) 0.dp else 12.dp),
         ) {
-            if (boxed) RowCheckbox(task.title, on = if (selecting) picked else done, cancelled = cancelled?.text?.takeIf { !selecting }, selecting = selecting, tick = tick,
+            if (boxed) RowCheckbox(task.title, on = if (selecting) picked else done, cancelled = cancelled?.text?.takeIf { !selecting }, selecting = selecting, tick = tick, play = play,
                 onLongPress = showMenu.takeIf { canShowMenu }, onHold = drag?.hold)
             Column(Modifier.weight(1f).padding(top = lead, bottom = 9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Like Things: a small star before the title, unless the row already ends with its star button.
                     if (task.isFocusedToday && !showStar) Icon(Lucide.StarFilled, null, tint = theme.star,
-                        modifier = Modifier.padding(end = 6.dp).size(15.dp).testTag("task-focus-star"))
+                        modifier = around.padding(end = 6.dp).size(15.dp).testTag("task-focus-star"))
                     // Hugs its text so the repeat and notes glyphs trail the title on every row, not the star or the row edge.
                     Text(task.title, style = taskTitleStyle.copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
                         color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        textAlign = if (meta.rtl) TextAlign.Right else TextAlign.Left,
+                        textAlign = if (meta.rtl) TextAlign.Right else TextAlign.Left, onTextLayout = { titleLayout[0] = it },
                         modifier = Modifier.weight(1f, fill = false).testTag("task-row")
                             .combinedClickable(enabled = canEdit, onClickLabel = t(if (!selecting) "common.edit" else if (picked) "task.deselect" else "task.select"),
                                 onLongClickLabel = actions?.longPressLabel, onLongClick = longPress) { onTap() }
@@ -234,26 +239,33 @@ fun TaskRowItem(
                                     listOfNotNull(editCompleted?.let { edit -> CustomAccessibilityAction(t("task.editCompletedAt")) { edit(); true } })
                                 if (all.isNotEmpty()) customActions = all
                             }
-                            .graphicsLayer { alpha = 1f - 0.4f * faded() })
-                    if (!details && meta.parts.any { it.kind == "recurrence" }) TitleGlyph(Lucide.Repeat)
-                    if (!details && meta.hasDescription) TitleGlyph(Lucide.AlignLeft)
-                    if (meta.parts.any { it.kind == "checklist" }) TitleGlyph(Lucide.ListChecks, t("taskEdit.checklist"))
+                            .graphicsLayer {
+                                alpha = if (play?.effect == DoneEffect.Dust) 1f else 1f - 0.4f * faded()
+                                // A faded layer would otherwise cut off letters that rise above the title.
+                                if (play != null) compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                            .doneTitle(play, c.text, meta.rtl))
+                    if (!details && meta.parts.any { it.kind == "recurrence" }) TitleGlyph(Lucide.Repeat, modifier = around)
+                    if (!details && meta.hasDescription) TitleGlyph(Lucide.AlignLeft, modifier = around)
+                    if (meta.parts.any { it.kind == "checklist" }) TitleGlyph(Lucide.ListChecks, t("taskEdit.checklist"), around)
                 }
-                if (details) meta.description?.let { json ->
-                    val description = remember(json) { JSONObject(json) }
-                    val context = LocalContext.current
-                    Text(inline(description.menuObjects("inline"), description.getJSONObject("labels"), c.tint, c.secondaryText, c.cardBg) { target -> followMarkdownLink(context, target) },
-                        style = rnText(12, 400), color = c.secondaryText, overflow = TextOverflow.Ellipsis,
-                        maxLines = if (task.status == "reference") 3 else 1, modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
-                }
-                RowDetails(meta, details, editCompleted)
-                task.revealLabel?.let { MetaText(it, c.secondaryText, 600, Modifier.padding(top = 4.dp)) }
-                actions?.footer?.invoke()
-                meta.shownAge(details)?.let { age ->
-                    Row(Modifier.padding(top = 4.dp).clearAndSetSemantics { contentDescription = age; testTag = "task-age" },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Lucide.Hourglass, null, tint = c.secondaryText, modifier = Modifier.size(11.dp))
-                        Text(age, style = rnText(11, 400), color = c.secondaryText, modifier = Modifier.padding(start = 4.dp))
+                Column(around) {
+                    if (details) meta.description?.let { json ->
+                        val description = remember(json) { JSONObject(json) }
+                        val context = LocalContext.current
+                        Text(inline(description.menuObjects("inline"), description.getJSONObject("labels"), c.tint, c.secondaryText, c.cardBg) { target -> followMarkdownLink(context, target) },
+                            style = rnText(12, 400), color = c.secondaryText, overflow = TextOverflow.Ellipsis,
+                            maxLines = if (task.status == "reference") 3 else 1, modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
+                    }
+                    RowDetails(meta, details, editCompleted)
+                    task.revealLabel?.let { MetaText(it, c.secondaryText, 600, Modifier.padding(top = 4.dp)) }
+                    actions?.footer?.invoke()
+                    meta.shownAge(details)?.let { age ->
+                        Row(Modifier.padding(top = 4.dp).clearAndSetSemantics { contentDescription = age; testTag = "task-age" },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Lucide.Hourglass, null, tint = c.secondaryText, modifier = Modifier.size(11.dp))
+                            Text(age, style = rnText(11, 400), color = c.secondaryText, modifier = Modifier.padding(start = 4.dp))
+                        }
                     }
                 }
             }
@@ -266,8 +278,8 @@ fun TaskRowItem(
 internal val ROW_HEIGHT = 48.dp
 
 @Composable
-private fun TitleGlyph(icon: ImageVector, label: String? = null) =
-    Icon(icon, label, tint = LocalTheme.current.colors.secondaryText, modifier = Modifier.padding(start = 6.dp).size(13.dp))
+private fun TitleGlyph(icon: ImageVector, label: String? = null, modifier: Modifier = Modifier) =
+    Icon(icon, label, tint = LocalTheme.current.colors.secondaryText, modifier = modifier.padding(start = 6.dp).size(13.dp))
 
 
 internal class RowTick(val label: String, val onClick: () -> Unit)
@@ -282,7 +294,7 @@ internal fun rowTick(selecting: Boolean, ticked: Boolean?, closed: Boolean, comp
 /** The row's one circle: a tap ticks the task and a long press opens its status menu. [onHold] keeps the list from lifting the row on that press. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: RowTick?,
+internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: RowTick?, play: DonePlay? = null,
                          onLongPress: (() -> Unit)? = null, onHold: (() -> Unit)? = null) {
     val theme = LocalTheme.current
     val c = theme.colors
@@ -301,7 +313,7 @@ internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecti
             contentDescription = label
             if (cancelled != null) stateDescription = cancelled else toggleableState = ToggleableState(on)
         }
-    Canvas(Modifier.size(ROW_HEIGHT).then(target)) {
+    Canvas(Modifier.size(ROW_HEIGHT).doneSpark(play, c.tint, theme.star, c.success).then(target)) {
         val shown = progress()
         val radius = 10.dp.toPx()
         val pen = 1.5.dp.toPx()
@@ -312,7 +324,7 @@ internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecti
             drawLine(line, center + Offset(-arm, arm), center + Offset(arm, -arm), pen, StrokeCap.Round)
         }
         if (shown > 0f) {
-            drawCircle(c.tint, radius, alpha = shown)
+            drawCircle(c.tint, radius * (play?.pop() ?: 1f), alpha = shown)
             val from = center + Offset(-4.2f.dp.toPx(), 0.3f.dp.toPx())
             val turn = center + Offset(-1.2f.dp.toPx(), 3.3f.dp.toPx())
             val to = center + Offset(4.4f.dp.toPx(), -3f.dp.toPx())
