@@ -18,16 +18,25 @@
             android:id="@+id/mindwtr_widget_item_ring_target"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginStart="-11dp"
+            android:layout_marginStart="-10dp"
             android:layout_marginEnd="1dp">
 
             <ImageView
                 android:id="@+id/mindwtr_widget_item_priority"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/mindwtr_widget_ring" />
+
+            <ImageView
+                android:id="@+id/mindwtr_widget_item_check"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/mindwtr_widget_check"
+                android:visibility="gone" />
         </FrameLayout>
 
         <LinearLayout
@@ -43,7 +52,7 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textColor="@color/mindwtr_widget_text"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
             <LinearLayout
                 android:id="@+id/mindwtr_widget_item_context_row"
@@ -81,7 +90,7 @@
             android:singleLine="true"
             android:textColor="@color/mindwtr_widget_muted_text"
             android:textSize="12sp"
-            android:textStyle="bold" />
+            />
     </LinearLayout>
 
     <FrameLayout

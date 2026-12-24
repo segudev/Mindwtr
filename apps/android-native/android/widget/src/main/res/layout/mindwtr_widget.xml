@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 
+<!-- The background id with clipToOutline keeps our 12dp corners: launchers skip their own rounding (Android 12+). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/mindwtr_widget_root"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:clipToOutline="true"
+    tools:targetApi="31"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -14,6 +18,14 @@
         android:scaleType="fitXY"
         android:src="@drawable/mindwtr_widget_surface" />
 
+    <ImageView
+        android:id="@+id/mindwtr_widget_outline"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/mindwtr_widget_outline" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -22,15 +34,7 @@
         <FrameLayout
             android:id="@+id/mindwtr_widget_header"
             android:layout_width="match_parent"
-            android:layout_height="44dp">
-
-            <ImageView
-                android:id="@+id/mindwtr_widget_band"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/mindwtr_widget_band" />
+            android:layout_height="48dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -38,7 +42,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="14dp"
-                android:paddingEnd="6dp">
+                android:paddingEnd="4dp">
 
 
                 <LinearLayout
@@ -57,7 +61,7 @@
                         android:singleLine="true"
                         android:textColor="@color/mindwtr_widget_text"
                         android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 
                 <FrameLayout
@@ -83,15 +87,33 @@
                     android:textColor="@color/mindwtr_widget_muted_text"
                     android:textSize="12sp" />
 
-                <TextView
+                <FrameLayout
                     android:id="@+id/mindwtr_widget_capture"
-                    android:layout_width="40dp"
+                    android:layout_width="48dp"
                     android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:text="+"
-                    android:textColor="@color/mindwtr_widget_accent"
-                    android:textSize="24sp" />
+                    android:contentDescription="Quick capture">
+
+                    <FrameLayout
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center">
+
+                        <ImageView
+                            android:id="@+id/mindwtr_widget_capture_background"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/mindwtr_widget_circle" />
+
+                        <ImageView
+                            android:id="@+id/mindwtr_widget_capture_label"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/mindwtr_widget_plus" />
+                    </FrameLayout>
+                </FrameLayout>
             </LinearLayout>
         </FrameLayout>
 

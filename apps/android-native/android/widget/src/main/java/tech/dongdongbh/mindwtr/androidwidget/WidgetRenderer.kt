@@ -35,10 +35,11 @@ object WidgetRenderer {
     val openChooserTargetId: Int?,
     val chooserContentDescription: String?,
   )
-  data class TasksTheme(val headerSurface: Int, val chevron: Int)
   const val EXTRA_KIND = "tech.dongdongbh.mindwtr.androidwidget.kind"
   private const val REQUEST_CAPTURE = 4612
   private const val REQUEST_ROW = 4613
+  private const val CAPTURE_BAR_MIN_WIDTH_DP = 120
+  private const val CAPTURE_INBOX_MIN_WIDTH_DP = 220
 
 
   private const val REQUEST_CHOOSER_BASE = 1 shl 20
@@ -163,27 +164,50 @@ object WidgetRenderer {
   }
 
   private fun buildViews(context: Context, appWidgetId: Int, kind: WidgetKind, payload: WidgetPayload): RenderedViews {
-    val views = RemoteViews(context.packageName, kind.layoutRes)
     val palette = palette(context, appWidgetId, payload)
-    views.setOnClickPendingIntent(
-      R.id.mindwtr_widget_capture,
-      capturePendingIntent(context, appWidgetId, kind),
-    )
-
-    val collectionStats = when (kind) {
-      WidgetKind.TASKS -> bindTasks(context, views, appWidgetId, payload, palette)
-      WidgetKind.COMPACT -> bindCompact(context, views, appWidgetId, payload, palette)
-      WidgetKind.QUICK_CAPTURE -> {
-        views.setTextViewText(R.id.mindwtr_widget_title, payload.quickCapture.title)
-        palette?.let {
-          views.setInt(R.id.mindwtr_widget_capture_background, "setColorFilter", it.accent)
-          views.setTextColor(R.id.mindwtr_widget_capture_label, it.onAccent)
-          views.setTextColor(R.id.mindwtr_widget_title, it.text)
-        }
-        null
-      }
-    }
+    if (kind == WidgetKind.QUICK_CAPTURE) return RenderedViews(quickCaptureViews(context, appWidgetId, payload, palette), null)
+    val views = RemoteViews(context.packageName, kind.layoutRes)
+    bindCapture(context, views, appWidgetId, kind, payload)
+    val collectionStats = if (kind == WidgetKind.TASKS) bindTasks(context, views, appWidgetId, payload, palette)
+      else bindCompact(context, views, appWidgetId, payload, palette)
     return RenderedViews(views, collectionStats)
+  }
+
+  private fun bindCapture(context: Context, views: RemoteViews, appWidgetId: Int, kind: WidgetKind, payload: WidgetPayload) {
+    views.setOnClickPendingIntent(R.id.mindwtr_widget_capture, capturePendingIntent(context, appWidgetId, kind))
+    views.setContentDescription(R.id.mindwtr_widget_capture, payload.quickCapture.title)
+  }
+
+  private fun tintCapture(views: RemoteViews, palette: WidgetPayload.Palette) {
+    views.setInt(R.id.mindwtr_widget_capture_background, "setColorFilter", palette.accent)
+    views.setInt(R.id.mindwtr_widget_capture_label, "setColorFilter", palette.onAccent)
+  }
+
+  /** A "+" in one cell, a capture bar from two cells, and the Inbox count when there is room for it. */
+  private fun quickCaptureViews(context: Context, appWidgetId: Int, payload: WidgetPayload, palette: WidgetPayload.Palette?): RemoteViews {
+    val widthDp = AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+      .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val bar = widthDp >= CAPTURE_BAR_MIN_WIDTH_DP
+    val views = RemoteViews(context.packageName, if (bar) R.layout.mindwtr_quick_capture_bar else WidgetKind.QUICK_CAPTURE.layoutRes)
+    bindCapture(context, views, appWidgetId, WidgetKind.QUICK_CAPTURE, payload)
+    views.setTextViewText(R.id.mindwtr_widget_title, payload.quickCapture.title)
+    palette?.let { tintCapture(views, it) }
+    if (!bar) return views
+    val showInbox = payload.inboxCount > 0 && widthDp >= CAPTURE_INBOX_MIN_WIDTH_DP
+    views.setViewVisibility(R.id.mindwtr_widget_inbox, if (showInbox) View.VISIBLE else View.GONE)
+    if (showInbox) {
+      views.setTextViewText(R.id.mindwtr_widget_inbox_count, payload.inboxCount.toString())
+      views.setContentDescription(R.id.mindwtr_widget_inbox, "${payload.inboxLabel}: ${payload.inboxCount}")
+      bindNavigationTarget(context, views, navigationTarget(appWidgetId, payload.openUriFor("inbox")), listOf(R.id.mindwtr_widget_inbox))
+    }
+    palette?.let {
+      views.setInt(R.id.mindwtr_widget_surface, "setColorFilter", it.background)
+      views.setInt(R.id.mindwtr_widget_outline, "setColorFilter", it.border)
+      views.setTextColor(R.id.mindwtr_widget_title, it.mutedText)
+      views.setInt(R.id.mindwtr_widget_inbox_icon, "setColorFilter", it.mutedText)
+      views.setTextColor(R.id.mindwtr_widget_inbox_count, it.mutedText)
+    }
+    return views
   }
 
   internal fun capturePendingIntent(context: Context, appWidgetId: Int, kind: WidgetKind): PendingIntent {
@@ -214,6 +238,7 @@ object WidgetRenderer {
     applyBackgroundOpacity(context, views, appWidgetId, WidgetKind.COMPACT)
     palette?.let {
       views.setInt(R.id.mindwtr_widget_surface, "setColorFilter", it.background)
+      views.setInt(R.id.mindwtr_widget_outline, "setColorFilter", it.border)
       views.setTextColor(R.id.mindwtr_widget_title, it.text)
       views.setTextColor(R.id.mindwtr_widget_subtitle, it.mutedText)
       views.setTextColor(R.id.mindwtr_widget_empty, it.mutedText)
@@ -239,13 +264,12 @@ object WidgetRenderer {
     applyBackgroundOpacity(context, views, appWidgetId, WidgetKind.TASKS)
 
     palette?.let {
-      val theme = tasksTheme(it)
       views.setInt(R.id.mindwtr_widget_surface, "setColorFilter", it.background)
-      views.setInt(R.id.mindwtr_widget_band, "setColorFilter", theme.headerSurface)
-      views.setInt(R.id.mindwtr_widget_chooser_icon, "setColorFilter", theme.chevron)
+      views.setInt(R.id.mindwtr_widget_outline, "setColorFilter", it.border)
+      views.setInt(R.id.mindwtr_widget_chooser_icon, "setColorFilter", it.mutedText)
       views.setTextColor(R.id.mindwtr_widget_title, it.text)
       views.setTextColor(R.id.mindwtr_widget_subtitle, it.mutedText)
-      views.setTextColor(R.id.mindwtr_widget_capture, it.accent)
+      tintCapture(views, it)
       views.setInt(R.id.mindwtr_widget_header_divider, "setBackgroundColor", it.border)
       views.setTextColor(R.id.mindwtr_widget_empty, it.mutedText)
     }
@@ -254,19 +278,19 @@ object WidgetRenderer {
 
 
   internal fun backgroundSurfaces(kind: WidgetKind): List<Int> = when (kind) {
-    WidgetKind.TASKS -> listOf(R.id.mindwtr_widget_surface, R.id.mindwtr_widget_band)
-    WidgetKind.COMPACT -> listOf(R.id.mindwtr_widget_surface)
+    WidgetKind.TASKS -> listOf(R.id.mindwtr_widget_surface, R.id.mindwtr_widget_outline)
+    WidgetKind.COMPACT -> listOf(R.id.mindwtr_widget_surface, R.id.mindwtr_widget_outline)
     WidgetKind.QUICK_CAPTURE -> emptyList()
   }
 
 
   internal fun palette(context: Context, appWidgetId: Int, payload: WidgetPayload): WidgetPayload.Palette? =
-    WidgetListStore.background(context, appWidgetId).textPalette ?: payload.resolvedPalette(context)
+    WidgetListStore.background(context, appWidgetId).textPalette ?: payload.resolvedPalette()
 
   private fun applyBackgroundOpacity(context: Context, views: RemoteViews, appWidgetId: Int, kind: WidgetKind) {
     val opacity = if (WidgetListStore.background(context, appWidgetId).isTransparent) WidgetListStore.backgroundOpacity(context, appWidgetId) else 100
     for (id in backgroundSurfaces(kind)) {
-      val visible = opacity > 0 && (id != R.id.mindwtr_widget_band || opacity == 100)
+      val visible = opacity > 0 && (id != R.id.mindwtr_widget_outline || opacity == 100)
       views.setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
       views.setInt(id, "setImageAlpha", (opacity * 255 + 50) / 100)
     }
@@ -426,7 +450,7 @@ object WidgetRenderer {
       openList = navigationTarget(appWidgetId, payload.openUriFor(resolvedListId)),
       openTargetIds = listOf(R.id.mindwtr_widget_title_target),
       openHome = NavigationTarget(REQUEST_HOME_BASE + appWidgetId, payload.openUriFor(resolvedListId)),
-      openHomeTargetIds = listOf(R.id.mindwtr_widget_root, R.id.mindwtr_widget_empty, R.id.mindwtr_widget_spacer),
+      openHomeTargetIds = listOf(android.R.id.background, R.id.mindwtr_widget_empty, R.id.mindwtr_widget_spacer),
       openChooserRequestCode = REQUEST_CHOOSER_BASE + appWidgetId,
       openChooserTargetId = R.id.mindwtr_widget_chooser,
       chooserContentDescription = "${payload.chooseListLabel}: ${list.title}",
@@ -439,15 +463,12 @@ object WidgetRenderer {
       openList = navigationTarget(appWidgetId, payload.openUriFor(listId)),
       openTargetIds = listOf(R.id.mindwtr_widget_title_target),
       openHome = homeTarget(appWidgetId, payload),
-      openHomeTargetIds = listOf(R.id.mindwtr_widget_root, R.id.mindwtr_widget_empty, R.id.mindwtr_widget_spacer),
+      openHomeTargetIds = listOf(android.R.id.background, R.id.mindwtr_widget_empty, R.id.mindwtr_widget_spacer),
       openChooserRequestCode = null,
       openChooserTargetId = null,
       chooserContentDescription = null,
     )
   }
-
-  internal fun tasksTheme(palette: WidgetPayload.Palette): TasksTheme =
-    TasksTheme(headerSurface = palette.background, chevron = palette.mutedText)
 
   private fun navigationTarget(appWidgetId: Int, uri: String): NavigationTarget =
     NavigationTarget(REQUEST_NAVIGATION_BASE + appWidgetId, uri)

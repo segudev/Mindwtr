@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 
+<!-- The Ink colors of the app's Theme.kt. WidgetPayload.kt holds the same values for a fixed light or dark theme. -->
 <resources>
-    <color name="mindwtr_widget_background">#111827</color>
-    <color name="mindwtr_widget_card">#1F2937</color>
-    <color name="mindwtr_widget_text">#F9FAFB</color>
-    <color name="mindwtr_widget_muted_text">#CBD5E1</color>
-    <color name="mindwtr_widget_accent">#2563EB</color>
-    <color name="mindwtr_widget_border">#374151</color>
-    <color name="mindwtr_widget_warning">#F59E0B</color>
-    <color name="mindwtr_widget_on_accent">#FFFFFF</color>
+    <color name="mindwtr_widget_background">#0C0C0C</color>
+    <color name="mindwtr_widget_card">#161616</color>
+    <color name="mindwtr_widget_text">#EDEDED</color>
+    <color name="mindwtr_widget_muted_text">#A3A3A3</color>
+    <color name="mindwtr_widget_accent">#E5E5E5</color>
+    <color name="mindwtr_widget_on_accent">#0C0C0C</color>
+    <color name="mindwtr_widget_border">#1F1F1F</color>
+    <color name="mindwtr_widget_warning">#C9A36B</color>
+    <color name="mindwtr_widget_danger">#D9857C</color>
 </resources>

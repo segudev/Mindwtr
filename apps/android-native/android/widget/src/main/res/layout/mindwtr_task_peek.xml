@@ -16,7 +16,7 @@
         android:layout_height="wrap_content"
         android:textColor="@color/mindwtr_widget_text"
         android:textSize="18sp"
-        android:textStyle="bold" />
+        android:fontFamily="?attr/mindwtrStrongFont" />
 
     <TextView
         android:id="@+id/mindwtr_task_peek_context"
@@ -91,7 +91,8 @@
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/mindwtr_dialog_pill"
+            android:background="@drawable/mindwtr_widget_button"
+            android:fontFamily="?attr/mindwtrStrongFont"
             android:minWidth="88dp"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"

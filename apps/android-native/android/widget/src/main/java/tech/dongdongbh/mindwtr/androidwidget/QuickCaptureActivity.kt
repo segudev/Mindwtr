@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -46,15 +45,15 @@ class QuickCaptureActivity : AppCompatActivity() {
   private lateinit var contextFilter: EditText
   private lateinit var contextMatches: LinearLayout
   private var contextOptions: List<WidgetPayload.SavedFilterOption> = emptyList()
-  private var palette: WidgetPayload.Palette? = null
   private lateinit var labels: WidgetPayload.QuickCaptureLabels
   private lateinit var session: QuickCaptureSession
   private var observerToken: Any? = null
   private var rendering = false
   override fun onCreate(savedInstanceState: Bundle?) {
+    val payload = WidgetPayloadStore.read(this)
+    payload.applyNightMode(this)
     super.onCreate(savedInstanceState)
     setContentView(R.layout.mindwtr_quick_capture)
-    val payload = WidgetPayloadStore.read(this)
     capturePayload = payload
     labels = payload.quickCapture
     session = obtainSession(savedInstanceState)
@@ -132,8 +131,6 @@ class QuickCaptureActivity : AppCompatActivity() {
         false
       }
     }
-    palette = payload.resolvedPalette(this)
-    palette?.let { applyPalette(it, title, cancel) }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         if (contextPanel.visibility == View.VISIBLE) closeContextPanel() else session.close()
@@ -250,26 +247,6 @@ class QuickCaptureActivity : AppCompatActivity() {
     statusButton.text = "${labels.statusLabel}: ${labels.statusLabels.getValue(captureStatus)}"
   }
 
-  private fun applyPalette(palette: WidgetPayload.Palette, title: TextView, cancel: Button) {
-    tint(findViewById(R.id.mindwtr_quick_capture_root), palette.background)
-    title.setTextColor(palette.text)
-    input.setTextColor(palette.text)
-    input.setHintTextColor(palette.mutedText)
-    tint(input, palette.card)
-    description.setTextColor(palette.text)
-    description.setHintTextColor(palette.mutedText)
-    tint(description, palette.card)
-    cancel.setTextColor(palette.accent)
-    tint(save, palette.accent)
-    save.setTextColor(palette.onAccent)
-    statusButton.setTextColor(palette.accent)
-    contextsButton.setTextColor(palette.accent)
-    destinationButton.setTextColor(palette.accent)
-    contextFilter.setTextColor(palette.text)
-    contextFilter.setHintTextColor(palette.mutedText)
-    tint(contextFilter, palette.card)
-  }
-
   private fun openDestinationPicker() {
     val catalog = session.destinationCatalog
     val destinationLabels = catalog?.labels
@@ -329,7 +306,7 @@ class QuickCaptureActivity : AppCompatActivity() {
         minHeight = (48 * resources.displayMetrics.density).toInt()
         gravity = android.view.Gravity.CENTER_VERTICAL
         setPadding((12 * resources.displayMetrics.density).toInt(), 0, (12 * resources.displayMetrics.density).toInt(), 0)
-        setTextColor(palette?.text ?: getColor(R.color.mindwtr_widget_text))
+        setTextColor(getColor(R.color.mindwtr_widget_text))
         isClickable = true
         isFocusable = true
         setOnClickListener {
@@ -372,7 +349,7 @@ class QuickCaptureActivity : AppCompatActivity() {
   private fun showContextMatches() {
     contextMatches.removeAllViews()
     val density = resources.displayMetrics.density
-    val textColor = palette?.text ?: getColor(R.color.mindwtr_widget_text)
+    val textColor = getColor(R.color.mindwtr_widget_text)
     val ripple = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
     val rowBackground = ripple.getResourceId(0, 0)
     ripple.recycle()
@@ -402,10 +379,6 @@ class QuickCaptureActivity : AppCompatActivity() {
     input.setSelection(caret.coerceAtMost(input.text?.length ?: 0))
     input.requestFocus()
     (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
-  }
-
-  private fun tint(view: View, color: Int) {
-    (view.background?.mutate() as? GradientDrawable)?.setColor(color)
   }
 
   private fun save() {

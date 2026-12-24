@@ -3,7 +3,6 @@ package tech.dongdongbh.mindwtr.androidwidget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import android.text.Editable
@@ -41,6 +40,9 @@ class WidgetConfigureActivity : AppCompatActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    lastPayload = WidgetPayloadStore.readRaw(this)
+    val payload = lastPayload?.let { WidgetPayload.parse(it) } ?: WidgetPayload.EMPTY
+    payload.applyNightMode(this)
     super.onCreate(savedInstanceState)
     setResult(Activity.RESULT_CANCELED)
     appWidgetId = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -69,10 +71,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
       findViewById<View>(R.id.mindwtr_widget_configure_title).visibility = View.GONE
       findViewById<View>(R.id.mindwtr_widget_configure_background_row).visibility = View.GONE
     }
-    lastPayload = WidgetPayloadStore.readRaw(this)
-    val payload = lastPayload?.let { WidgetPayload.parse(it) } ?: WidgetPayload.EMPTY
     groupingOptions = WidgetListStore.GROUPINGS.filter { it != "priority" || payload.prioritiesEnabled }
-    val palette = payload.resolvedPalette(this)
     val current = WidgetListStore.read(this, appWidgetId)
     pendingSelection = savedInstanceState?.getString("listSelection") ?: current
     pendingBackground = savedInstanceState?.getString("background")?.let { name -> WidgetBackground.entries.firstOrNull { it.name == name } }
@@ -80,8 +79,8 @@ class WidgetConfigureActivity : AppCompatActivity() {
     pendingFocusAvailable = savedInstanceState?.getBoolean("focusAvailable") ?: WidgetListStore.focusAvailable(this, appWidgetId)
 
     val list = findViewById<ListView>(R.id.mindwtr_widget_configure_lists)
-    val textColor = palette?.text ?: getColor(R.color.mindwtr_widget_text)
-    val mutedColor = palette?.mutedText ?: getColor(R.color.mindwtr_widget_muted_text)
+    val textColor = getColor(R.color.mindwtr_widget_text)
+    val mutedColor = getColor(R.color.mindwtr_widget_muted_text)
     val options = chooserGroups(payload)
     val adapter = ChooserAdapter(this, options, textColor, mutedColor, if (dropdown) 40 else 44,
       selected = { WidgetListStore.baseListId(pendingSelection) },
@@ -100,7 +99,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
     findViewById<Spinner>(R.id.mindwtr_widget_configure_grouping).apply {
       val labels = listOf("groupDefault" to "Default", "groupNone" to "None", "groupContext" to "Context", "groupProject" to "Project") +
         if (payload.prioritiesEnabled) listOf("groupPriority" to "Priority") else emptyList()
-      this.adapter = spinnerAdapter(labels.map { (key, fallback) -> payload.listTitles[key] ?: fallback }, textColor, palette)
+      this.adapter = spinnerAdapter(labels.map { (key, fallback) -> payload.listTitles[key] ?: fallback }, textColor)
       setSelection((groupingOptions.indexOf(WidgetListStore.grouping(pendingSelection)?.first) + 1).coerceAtLeast(0))
       onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
         override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -145,7 +144,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
 
       this.adapter = spinnerAdapter(listOf(payload.listTitles["groupDefault"] ?: "Default",
         payload.listTitles["backgroundLightText"] ?: "Transparent, light text",
-        payload.listTitles["backgroundDarkText"] ?: "Transparent, dark text"), textColor, palette)
+        payload.listTitles["backgroundDarkText"] ?: "Transparent, dark text"), textColor)
       setSelection(pendingBackground.ordinal)
       onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
         override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -175,7 +174,6 @@ class WidgetConfigureActivity : AppCompatActivity() {
       text = payload.quickCapture.save
       setOnClickListener { save() }
     }
-    palette?.let { applyPalette(it, textColor) }
     if (kind == WidgetKind.TASKS) {
       payloadPreferences = getSharedPreferences(WidgetPayloadStore.PREFS_NAME, Context.MODE_PRIVATE)
       payloadPreferences?.registerOnSharedPreferenceChangeListener(payloadListener)
@@ -236,21 +234,10 @@ class WidgetConfigureActivity : AppCompatActivity() {
     )
   }
 
-  private fun applyPalette(palette: WidgetPayload.Palette, textColor: Int) {
-    (findViewById<View>(R.id.mindwtr_widget_configure_root).background?.mutate() as? GradientDrawable)?.setColor(palette.background)
-    findViewById<TextView>(R.id.mindwtr_widget_configure_title).setTextColor(textColor)
-    findViewById<Button>(R.id.mindwtr_widget_configure_cancel).setTextColor(palette.accent)
-    findViewById<Button>(R.id.mindwtr_widget_configure_ok).apply {
-      (background?.mutate() as? GradientDrawable)?.setColor(palette.accent)
-      setTextColor(palette.onAccent)
-    }
-  }
-
-  private fun spinnerAdapter(labels: List<String>, textColor: Int, palette: WidgetPayload.Palette?) =
+  private fun spinnerAdapter(labels: List<String>, textColor: Int) =
     object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, labels) {
       override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = super.getView(position, convertView, parent).apply {
         (this as TextView).setTextColor(textColor)
-        palette?.let { setBackgroundColor(it.background) }
       }
       override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View = getView(position, convertView, parent)
     }

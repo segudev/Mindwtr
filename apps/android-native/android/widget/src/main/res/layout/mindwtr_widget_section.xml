@@ -27,7 +27,7 @@
             android:singleLine="true"
             android:textColor="@color/mindwtr_widget_text"
             android:textSize="13sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/mindwtr_widget_section_detail"

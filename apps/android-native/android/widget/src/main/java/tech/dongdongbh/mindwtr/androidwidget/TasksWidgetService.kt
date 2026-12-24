@@ -121,8 +121,10 @@ class TasksWidgetFactory(
       R.id.mindwtr_widget_item_priority,
       if (struck) R.drawable.mindwtr_widget_circle else R.drawable.mindwtr_widget_ring,
     )
-    itemAccentColor(item.priorityColor, palette)?.let { views.setInt(R.id.mindwtr_widget_item_priority, "setColorFilter", it) }
-      ?: views.setThemeColor(R.id.mindwtr_widget_item_priority, "setColorFilter", palette?.mutedText, R.color.mindwtr_widget_muted_text)
+    if (struck) views.setThemeColor(R.id.mindwtr_widget_item_priority, "setColorFilter", palette?.accent, R.color.mindwtr_widget_accent)
+    else views.setThemeColor(R.id.mindwtr_widget_item_priority, "setColorFilter", palette?.mutedText, R.color.mindwtr_widget_muted_text)
+    views.setViewVisibility(R.id.mindwtr_widget_item_check, if (struck) View.VISIBLE else View.GONE)
+    palette?.let { views.setInt(R.id.mindwtr_widget_item_check, "setColorFilter", it.onAccent) }
 
 
     views.setViewVisibility(R.id.mindwtr_widget_item_ring_target, if (item.id.isEmpty() || !item.canComplete) View.GONE else View.VISIBLE)
@@ -142,8 +144,8 @@ class TasksWidgetFactory(
     if (dueLabel != null) {
       views.setTextViewText(R.id.mindwtr_widget_item_due, dueLabel)
       when (item.dueTone) {
-        WidgetPayload.DueTone.TODAY -> views.setThemeColor(R.id.mindwtr_widget_item_due, "setTextColor", palette?.accent, R.color.mindwtr_widget_accent)
-        WidgetPayload.DueTone.OVERDUE -> views.setThemeColor(R.id.mindwtr_widget_item_due, "setTextColor", palette?.warning, R.color.mindwtr_widget_warning)
+        WidgetPayload.DueTone.TODAY -> views.setThemeColor(R.id.mindwtr_widget_item_due, "setTextColor", palette?.warning, R.color.mindwtr_widget_warning)
+        WidgetPayload.DueTone.OVERDUE -> views.setThemeColor(R.id.mindwtr_widget_item_due, "setTextColor", palette?.danger, R.color.mindwtr_widget_danger)
         WidgetPayload.DueTone.NORMAL -> views.setThemeColor(R.id.mindwtr_widget_item_due, "setTextColor", palette?.mutedText, R.color.mindwtr_widget_muted_text)
       }
     }
@@ -173,7 +175,7 @@ class TasksWidgetFactory(
 
   private fun compactTaskRow(item: WidgetPayload.Item, palette: WidgetPayload.Palette?): RemoteViews =
     RemoteViews(context.packageName, R.layout.mindwtr_compact_widget_item).apply {
-      val title = "• ${boundedDisplayText(item.title)}"
+      val title = boundedDisplayText(item.title)
       setTextViewText(R.id.mindwtr_widget_item_title, if (item.canComplete && CheckoffStore.isStruck(context, item.id)) struck(title) else title)
       palette?.let { setTextColor(R.id.mindwtr_widget_item_title, it.text) }
       val uri = if (item.id.isNotEmpty()) WidgetTapActivity.peekUri(item.id) else payload.focusUri

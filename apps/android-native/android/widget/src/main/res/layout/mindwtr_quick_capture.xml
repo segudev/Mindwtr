@@ -16,7 +16,7 @@
         android:layout_height="wrap_content"
         android:textColor="@color/mindwtr_widget_text"
         android:textSize="18sp"
-        android:textStyle="bold" />
+        android:fontFamily="?attr/mindwtrStrongFont" />
 
     <ScrollView
         android:id="@+id/mindwtr_quick_capture_scroll"
@@ -75,10 +75,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
             <Button
                 android:id="@+id/mindwtr_quick_capture_status"
                 style="?attr/borderlessButtonStyle"
+                android:background="@drawable/mindwtr_dialog_field"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textSize="14sp"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -87,10 +92,14 @@
                 android:textAllCaps="false"
                 android:textColor="@color/mindwtr_widget_accent" />
 
-
             <Button
                 android:id="@+id/mindwtr_quick_capture_destination"
                 style="?attr/borderlessButtonStyle"
+                android:background="@drawable/mindwtr_dialog_field"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textSize="14sp"
+                android:layout_marginStart="8dp"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -104,6 +113,11 @@
             <Button
                 android:id="@+id/mindwtr_quick_capture_contexts"
                 style="?attr/borderlessButtonStyle"
+                android:background="@drawable/mindwtr_dialog_field"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textSize="14sp"
+                android:layout_marginTop="8dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="start|center_vertical"
@@ -164,7 +178,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:background="@drawable/mindwtr_dialog_pill"
+            android:background="@drawable/mindwtr_widget_button"
+            android:fontFamily="?attr/mindwtrStrongFont"
             android:minWidth="88dp"
             android:minHeight="48dp"
             android:paddingStart="20dp"

@@ -1,7 +1,8 @@
 package tech.dongdongbh.mindwtr.androidwidget
 
 import android.content.Context
-import android.content.res.Configuration
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
@@ -134,6 +135,7 @@ data class WidgetPayload(
     val onAccent: Int,
     val border: Int,
     val warning: Int,
+    val danger: Int,
   )
 
   data class TaskPeekLabels(
@@ -159,12 +161,16 @@ data class WidgetPayload(
 
   val usesSystemColors: Boolean get() = palette == null || themeMode == "system"
 
-  fun resolvedPalette(context: Context): Palette? = when {
-    themeMode == "system-oled" -> if (
-      (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    ) OLED_PALETTE else null
-    usesSystemColors -> null
-    else -> palette
+  /** The fixed light or dark palette the user chose, or null when the widget follows the system. */
+  fun resolvedPalette(): Palette? = if (usesSystemColors || themeMode == "system-oled") null else palette
+
+  /** Gives a widget dialog the app's light or dark side. Call before super.onCreate. */
+  fun applyNightMode(activity: AppCompatActivity) {
+    activity.delegate.localNightMode = when (resolvedPalette()) {
+      null -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+      DARK_THEME_PALETTE -> AppCompatDelegate.MODE_NIGHT_YES
+      else -> AppCompatDelegate.MODE_NIGHT_NO
+    }
   }
 
 
@@ -308,24 +314,28 @@ data class WidgetPayload(
     .replace("{count}", count.toString())
 
   companion object {
-    private val OLED_PALETTE = Palette(
-      background = 0xFF000000.toInt(), card = 0xFF000000.toInt(),
-      text = 0xFFE5E7EB.toInt(), mutedText = 0xFF9CA3AF.toInt(),
-      accent = 0xFF4F9DFF.toInt(), onAccent = 0xFF000000.toInt(),
-      border = 0xFF1F2937.toInt(), warning = 0xFFFBBF24.toInt(),
-    )
-
+    // The same Ink values as values/colors.xml and values-night/colors.xml.
     internal val LIGHT_THEME_PALETTE = Palette(
-      background = 0xFFF8FAFC.toInt(), card = 0xFFFFFFFF.toInt(),
-      text = 0xFF0F172A.toInt(), mutedText = 0xFF475569.toInt(),
-      accent = 0xFF2563EB.toInt(), onAccent = 0xFFFFFFFF.toInt(),
-      border = 0xFFCBD5E1.toInt(), warning = 0xFFD97706.toInt(),
+      background = 0xFFFAFAFA.toInt(),
+      card = 0xFFF2F2F2.toInt(),
+      text = 0xFF171717.toInt(),
+      mutedText = 0xFF525252.toInt(),
+      accent = 0xFF262626.toInt(),
+      onAccent = 0xFFFAFAFA.toInt(),
+      border = 0xFFEBEBEB.toInt(),
+      warning = 0xFF8A6630.toInt(),
+      danger = 0xFFB4524A.toInt(),
     )
     internal val DARK_THEME_PALETTE = Palette(
-      background = 0xFF111827.toInt(), card = 0xFF1F2937.toInt(),
-      text = 0xFFF9FAFB.toInt(), mutedText = 0xFFCBD5E1.toInt(),
-      accent = 0xFF2563EB.toInt(), onAccent = 0xFFFFFFFF.toInt(),
-      border = 0xFF374151.toInt(), warning = 0xFFF59E0B.toInt(),
+      background = 0xFF0C0C0C.toInt(),
+      card = 0xFF161616.toInt(),
+      text = 0xFFEDEDED.toInt(),
+      mutedText = 0xFFA3A3A3.toInt(),
+      accent = 0xFFE5E5E5.toInt(),
+      onAccent = 0xFF0C0C0C.toInt(),
+      border = 0xFF1F1F1F.toInt(),
+      warning = 0xFFC9A36B.toInt(),
+      danger = 0xFFD9857C.toInt(),
     )
     const val DEFAULT_FOCUS_URI = "mindwtr:///focus"
     const val NEXT_LIST_ID = "next"
@@ -618,20 +628,11 @@ data class WidgetPayload(
       return values
     }
 
-    private fun parsePalette(json: JSONObject?): Palette? {
-      if (json == null) return null
-      val background = parseHexColor(json.optString("background")) ?: return null
-      val text = parseHexColor(json.optString("text")) ?: return null
-      return Palette(
-        background = background,
-        card = parseHexColor(json.optString("card")) ?: background,
-        text = text,
-        mutedText = parseHexColor(json.optString("mutedText")) ?: text,
-        accent = parseHexColor(json.optString("accent")) ?: text,
-        onAccent = parseHexColor(json.optString("onAccent")) ?: background,
-        border = parseHexColor(json.optString("border")) ?: (parseHexColor(json.optString("mutedText")) ?: text),
-        warning = parseHexColor(json.optString("warning")) ?: (parseHexColor(json.optString("accent")) ?: text),
-      )
+    /** Like the app, the published theme only decides light or dark: every preset maps onto Ink. */
+    internal fun parsePalette(json: JSONObject?): Palette? {
+      val background = parseHexColor(json?.optString("background")) ?: return null
+      val brightness = 299 * (background shr 16 and 0xFF) + 587 * (background shr 8 and 0xFF) + 114 * (background and 0xFF)
+      return if (brightness < 128_000) DARK_THEME_PALETTE else LIGHT_THEME_PALETTE
     }
 
     fun appUriOrNull(value: String?): String? = value?.takeIf { it.startsWith("mindwtr:") }

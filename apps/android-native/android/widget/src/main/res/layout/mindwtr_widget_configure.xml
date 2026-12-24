@@ -24,7 +24,7 @@
             android:text="Mindwtr"
             android:textColor="@color/mindwtr_widget_text"
             android:textSize="18sp"
-            android:textStyle="bold" />
+            android:fontFamily="?attr/mindwtrStrongFont" />
 
         <LinearLayout
             android:id="@+id/mindwtr_widget_configure_background_row"
@@ -61,7 +61,8 @@
             android:id="@+id/mindwtr_widget_opacity_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:labelFor="@id/mindwtr_widget_opacity" />
+            android:labelFor="@id/mindwtr_widget_opacity"
+            android:textColor="@color/mindwtr_widget_text" />
 
         <SeekBar
             android:id="@+id/mindwtr_widget_opacity"
@@ -74,8 +75,14 @@
         android:id="@+id/mindwtr_widget_configure_search"
         android:layout_width="match_parent"
         android:layout_height="48dp"
+        android:background="@drawable/mindwtr_dialog_field"
         android:inputType="text"
-        android:singleLine="true" />
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:singleLine="true"
+        android:textColor="@color/mindwtr_widget_text"
+        android:textColorHint="@color/mindwtr_widget_muted_text"
+        android:textSize="14sp" />
 
     <ListView
         android:id="@+id/mindwtr_widget_configure_lists"
@@ -138,7 +145,8 @@
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/mindwtr_dialog_pill"
+            android:background="@drawable/mindwtr_widget_button"
+            android:fontFamily="?attr/mindwtrStrongFont"
             android:minWidth="88dp"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"

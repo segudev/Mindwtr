@@ -95,7 +95,16 @@ open class TasksWidgetProvider : MindwtrWidgetProvider(WidgetKind.TASKS) {
   }
 }
 
-class QuickCaptureWidgetProvider : MindwtrWidgetProvider(WidgetKind.QUICK_CAPTURE)
+class QuickCaptureWidgetProvider : MindwtrWidgetProvider(WidgetKind.QUICK_CAPTURE) {
+  override fun onAppWidgetOptionsChanged(
+    context: android.content.Context,
+    appWidgetManager: android.appwidget.AppWidgetManager,
+    appWidgetId: Int,
+    newOptions: android.os.Bundle,
+  ) {
+    WidgetRenderer.render(context, appWidgetManager, intArrayOf(appWidgetId), WidgetKind.QUICK_CAPTURE)
+  }
+}
 
 class CompactWidgetProvider : MindwtrWidgetProvider(WidgetKind.COMPACT) {
   override fun onDeleted(context: android.content.Context, appWidgetIds: IntArray) {

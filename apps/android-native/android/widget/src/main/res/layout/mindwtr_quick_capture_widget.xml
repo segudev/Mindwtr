@@ -9,8 +9,9 @@
     android:orientation="vertical">
 
     <FrameLayout
-        android:layout_width="44dp"
-        android:layout_height="44dp">
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center">
 
         <ImageView
             android:id="@+id/mindwtr_widget_capture_background"
@@ -19,15 +20,13 @@
             android:importantForAccessibility="no"
             android:src="@drawable/mindwtr_widget_circle" />
 
-        <TextView
+        <ImageView
             android:id="@+id/mindwtr_widget_capture_label"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:text="+"
-            android:textColor="@color/mindwtr_widget_on_accent"
-            android:textSize="26sp" />
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/mindwtr_widget_plus" />
     </FrameLayout>
 
     <TextView

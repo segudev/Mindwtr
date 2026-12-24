@@ -8,6 +8,17 @@
     <item name="android:backgroundDimEnabled">true</item>
     <item name="android:windowMinWidthMajor">60%</item>
     <item name="android:windowMinWidthMinor">90%</item>
-    <item name="colorAccent">#2563EB</item>
+    <item name="colorAccent">@color/mindwtr_widget_accent</item>
+    <item name="android:fontFamily">@font/geist_regular</item>
+    <item name="mindwtrStrongFont">@font/geist_semibold</item>
+    <item name="alertDialogTheme">@style/Theme.Mindwtr.QuickCapture.Alert</item>
+  </style>
+  <style name="Theme.Mindwtr.QuickCapture.Alert" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+    <item name="android:windowBackground">@drawable/mindwtr_dialog_surface</item>
+    <item name="android:windowMinWidthMajor">60%</item>
+    <item name="android:windowMinWidthMinor">90%</item>
+    <item name="colorAccent">@color/mindwtr_widget_accent</item>
+    <item name="android:textColorPrimary">@color/mindwtr_widget_text</item>
+    <item name="android:fontFamily">@font/geist_regular</item>
   </style>
 </resources>

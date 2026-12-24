@@ -14,9 +14,10 @@ class TaskPeekActivity : AppCompatActivity() {
   private var taskId: String = ""
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    val payload = WidgetPayloadStore.read(this)
+    payload.applyNightMode(this)
     super.onCreate(savedInstanceState)
     taskId = intent?.getStringExtra(EXTRA_TASK_ID)?.trim().orEmpty()
-    val payload = WidgetPayloadStore.read(this)
     val item = payload.itemFor(taskId)
     if (item == null) {
 
@@ -24,9 +25,8 @@ class TaskPeekActivity : AppCompatActivity() {
       return
     }
     setContentView(R.layout.mindwtr_task_peek)
-    val palette = payload.resolvedPalette(this)
-    val mutedColor = palette?.mutedText ?: getColor(R.color.mindwtr_widget_muted_text)
-    val textColor = palette?.text ?: getColor(R.color.mindwtr_widget_text)
+    val mutedColor = getColor(R.color.mindwtr_widget_muted_text)
+    val textColor = getColor(R.color.mindwtr_widget_text)
 
     findViewById<TextView>(R.id.mindwtr_task_peek_title).apply {
       text = item.title
@@ -45,7 +45,7 @@ class TaskPeekActivity : AppCompatActivity() {
     }
 
     val chips = findViewById<LinearLayout>(R.id.mindwtr_task_peek_chips)
-    for (token in item.contexts + item.tags) chips.addView(chip(token, mutedColor, palette?.card))
+    for (token in item.contexts + item.tags) chips.addView(chip(token, mutedColor))
     findViewById<View>(R.id.mindwtr_task_peek_chip_row).isVisible(chips.childCount > 0)
 
     val meta = findViewById<LinearLayout>(R.id.mindwtr_task_peek_meta)
@@ -56,7 +56,6 @@ class TaskPeekActivity : AppCompatActivity() {
 
     findViewById<Button>(R.id.mindwtr_task_peek_open).apply {
       text = payload.taskPeek.open
-      palette?.let { setTextColor(it.accent) }
       setOnClickListener {
         startActivity(WidgetRenderer.appIntent(this@TaskPeekActivity, item.openUri ?: payload.focusUri))
         finish()
@@ -65,14 +64,7 @@ class TaskPeekActivity : AppCompatActivity() {
     findViewById<Button>(R.id.mindwtr_task_peek_complete).apply {
       isVisible(item.canComplete)
       text = payload.taskPeek.complete
-      palette?.let {
-        (background?.mutate() as? GradientDrawable)?.setColor(it.accent)
-        setTextColor(it.onAccent)
-      }
       setOnClickListener { complete() }
-    }
-    palette?.let {
-      (findViewById<View>(R.id.mindwtr_task_peek_root).background?.mutate() as? GradientDrawable)?.setColor(it.background)
     }
   }
 
@@ -100,12 +92,11 @@ class TaskPeekActivity : AppCompatActivity() {
     })
   }
 
-  private fun chip(label: String, textColor: Int, fill: Int?): TextView = TextView(this).apply {
+  private fun chip(label: String, textColor: Int): TextView = TextView(this).apply {
     text = label
     textSize = 12f
     setTextColor(textColor)
     setBackgroundResource(R.drawable.mindwtr_dialog_field)
-    fill?.let { (background?.mutate() as? GradientDrawable)?.setColor(it) }
     setPadding(dp(10), dp(4), dp(10), dp(4))
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
       .apply { marginEnd = dp(6) }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's semibold font, for dialog titles and main buttons. -->
+    <attr name="mindwtrStrongFont" format="reference" />
+</resources>

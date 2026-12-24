@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The background id with clipToOutline keeps our 12dp corners: launchers skip their own rounding (Android 12+). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/mindwtr_widget_root"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:clipToOutline="true"
+    tools:targetApi="31"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
     <ImageView
@@ -10,11 +14,18 @@
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:src="@drawable/mindwtr_widget_surface" />
+    <ImageView
+        android:id="@+id/mindwtr_widget_outline"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/mindwtr_widget_outline" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="12dp">
         <LinearLayout
             android:id="@+id/mindwtr_widget_title_target"
             android:layout_width="match_parent"
@@ -29,8 +40,8 @@
                 android:singleLine="true"
                
                 android:textColor="@color/mindwtr_widget_text"
-                android:textSize="13sp"
-                android:textStyle="bold" android:text="Today's Focus" />
+                android:textSize="15sp"
+                android:fontFamily="sans-serif-medium" android:text="Today's Focus" />
             <TextView
                 android:id="@+id/mindwtr_widget_subtitle"
                 android:layout_width="match_parent"
@@ -39,7 +50,7 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textColor="@color/mindwtr_widget_muted_text"
-                android:textSize="10sp" android:text="Inbox: 3" />
+                android:textSize="12sp" android:text="Inbox: 3" />
         </LinearLayout>
 
         <LinearLayout
@@ -57,7 +68,7 @@
     android:id="@+id/mindwtr_widget_item_preview_0"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="28dp"
+    android:minHeight="32dp"
     android:paddingTop="3dp"
     android:paddingBottom="3dp">
     <TextView
@@ -68,14 +79,14 @@
         android:ellipsize="end"
         android:singleLine="true"
         android:textColor="@color/mindwtr_widget_text"
-        android:textSize="12sp" android:text="• Plan the week" />
+        android:textSize="14sp" android:text="Plan the week" />
 </FrameLayout>
 
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/mindwtr_widget_item_preview_1"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="28dp"
+    android:minHeight="32dp"
     android:paddingTop="3dp"
     android:paddingBottom="3dp">
     <TextView
@@ -86,7 +97,7 @@
         android:ellipsize="end"
         android:singleLine="true"
         android:textColor="@color/mindwtr_widget_text"
-        android:textSize="12sp" android:text="• Pick up groceries" />
+        android:textSize="14sp" android:text="Pick up groceries" />
 </FrameLayout>
 </LinearLayout>
             <TextView
@@ -97,7 +108,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:textColor="@color/mindwtr_widget_muted_text"
-                android:textSize="11sp" android:visibility="gone" />
+                android:textSize="13sp" android:visibility="gone" />
             <FrameLayout
                 android:id="@+id/mindwtr_widget_spacer"
                 android:layout_width="match_parent"
@@ -106,29 +117,29 @@
         </LinearLayout>
         <FrameLayout
             android:id="@+id/mindwtr_widget_capture"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:layout_marginTop="4dp">
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="6dp">
             <ImageView
                 android:id="@+id/mindwtr_widget_capture_background"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/mindwtr_dialog_pill" />
+                android:src="@drawable/mindwtr_widget_button" />
             <TextView
                 android:id="@+id/mindwtr_widget_capture_label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-               
+                android:text="Quick capture"
                 android:textColor="@color/mindwtr_widget_on_accent"
-                android:textSize="11sp"
-                android:textStyle="bold" android:text="Quick capture" />
+                android:textSize="13sp"
+                android:fontFamily="sans-serif-medium" />
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>
