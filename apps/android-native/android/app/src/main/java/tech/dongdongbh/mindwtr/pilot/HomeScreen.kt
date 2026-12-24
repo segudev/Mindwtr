@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -198,7 +199,10 @@ private fun HomeRow(label: String, icon: ImageVector, enabled: Boolean, count: I
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (urgent > 0) {
             val spoken = "$urgent ${t("things.dueCount")}"
-            Text("$urgent", style = rnText(14, 600), color = c.danger, modifier = Modifier.semantics { contentDescription = spoken })
+            Box(Modifier.background(c.danger, CircleShape).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center) {
+                Text("$urgent", style = rnText(14, 600), color = c.onTint, maxLines = 1, modifier = Modifier.semantics { contentDescription = spoken })
+            }
         }
         if (count > 0) Text("$count", style = rnText(14, 500), color = c.secondaryText)
     }
