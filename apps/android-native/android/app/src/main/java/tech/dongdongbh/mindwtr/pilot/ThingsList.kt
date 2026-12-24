@@ -119,7 +119,8 @@ internal fun ThingsList(
         PullToSync(model, Modifier.fillMaxSize()) {
             DragList(model, shown?.let { dragSource(it, name) }, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = (if (screen == null) 16.dp + LocalDockInset.current else PlusRoom) + bulkRoom(model)), before = {
                 if (shown == null) return@DragList
-                item(key = "title") {
+                // On a tab, the top bar carries the title.
+                if (screen != null) item(key = "title") {
                     Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
                 }
@@ -142,7 +143,7 @@ internal fun ThingsList(
                             val row = entry.item.row
                             if (row == null) RepeatProjection(entry.item.json.getString("title"))
                             else TaskCardSlot(model, entry.key, row, bulkRow(row)) { task, open ->
-                                TaskRowItem(model, task, status = RowStatus.Icon, actions = bulkRow(row), open = open)
+                                TaskRowItem(model, task, actions = bulkRow(row), open = open)
                             }
                         }
                     }

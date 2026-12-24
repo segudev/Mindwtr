@@ -59,7 +59,7 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
             val row = item.row
             when {
                 row != null -> TaskCardSlot(model, item.key, row, bulkRow(row)) { task, open ->
-                    TaskRowItem(model, task, status = RowStatus.Icon, details = details, actions = bulkRow(row), open = open)
+                    TaskRowItem(model, task, details = details, actions = bulkRow(row), open = open)
                 }
 
                 item.type == "project" -> Box(Modifier.padding(bottom = 8.dp)) {

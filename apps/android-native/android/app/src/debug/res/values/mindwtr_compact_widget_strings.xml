@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="mindwtr_compact_widget_label">Mindwtr Native Dev Compact</string>
+  <string name="mindwtr_compact_widget_label">Exploration Compact</string>
   <string name="mindwtr_compact_widget_description">A simple focus list with quick capture</string>
 </resources>

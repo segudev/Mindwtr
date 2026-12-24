@@ -1,21 +1,9 @@
-import { tFallback } from './i18n';
-import { createMarkdownLinkLookup, resolveMarkdownInline, type MarkdownInline } from './markdown-blocks';
 import type { NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, runStoreWrite, settleWrite } from './native-request-receipts';
 import { useTaskStore } from './store';
 import { applyRowChecklistEdit } from './task-row-checklist';
 import type { ChecklistItem, Task } from './types';
-
-type Translate = (key: string) => string;
-
-export type NativeTaskRowChecklist = {
-    taskId: string;
-    readOnly: boolean;
-    addLabel: string;
-    markdownLabels: { deletedTask: string; deletedProject: string };
-    items: Array<{ id: string; title: string; completed: boolean; inline: MarkdownInline[] }>;
-};
 
 export type NativeTaskRowChecklistEdit = {
     requestId: string;
@@ -47,7 +35,6 @@ const readAdded = (value: unknown): ChecklistItem[] | null => {
 export function createTaskRowChecklistMethods(deps: {
     readiness: () => NativeHostResult<null>;
     save: () => Promise<NativeHostResult<null>>;
-    t: () => Translate;
     requestIdPattern: RegExp;
 }) {
     const receipts = createNativeRequestReceipts({
@@ -73,29 +60,6 @@ export function createTaskRowChecklistMethods(deps: {
     };
 
     return {
-        getTaskRowChecklist(input: { taskId: string }): NativeHostResult<{ checklist: NativeTaskRowChecklist }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !id(input.taskId)) return fail('INVALID_INPUT', 'A task is required');
-            const task = liveTask(input.taskId);
-            if (!task) return fail('TASK_NOT_FOUND', 'Task not found');
-            const t = deps.t();
-            const state = useTaskStore.getState();
-            const lookup = createMarkdownLinkLookup(state._allTasks, state._allProjects);
-            return { ok: true, value: { checklist: {
-                taskId: task.id,
-                readOnly: readOnly(task),
-                addLabel: tFallback(t, 'taskEdit.addItem', 'Add Item'),
-                markdownLabels: {
-                    deletedTask: tFallback(t, 'markdown.referenceDeletedTask', 'deleted task'),
-                    deletedProject: tFallback(t, 'markdown.referenceDeletedProject', 'deleted project'),
-                },
-                items: (task.checklist ?? []).map((item) => ({
-                    id: item.id, title: item.title, completed: item.isCompleted === true, inline: resolveMarkdownInline(item.title, lookup),
-                })),
-            } } };
-        },
-
         async editTaskRowChecklist(input: NativeTaskRowChecklistEdit): Promise<NativeHostResult<{ id: string; status: Task['status'] }>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;

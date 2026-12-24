@@ -1844,7 +1844,7 @@ export function createNativeHostContract(options: {
         ...thingsWhenMethods,
         ...createTaskSwipeMethods({ readiness, save, saveSchedule, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()), requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createChecklistMoveMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
-        ...createTaskRowChecklistMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
+        ...createTaskRowChecklistMethods({ readiness, save, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createCaptureIngestMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
 
         ...createReminderMethods({ readiness, save, language: () => language, requestIdPattern: CAPTURE_ID_PATTERN }),

@@ -66,8 +66,10 @@ internal fun ProjectLine(row: ProjectRow, enabled: Boolean, open: () -> Unit) {
         .semantics { row.spokenState()?.let { stateDescription = it } }.dragActions()
         .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        ProjectPie(row, 20.dp)
-        ItemIcon(row.icon, theme.identityColorOrNull(row.color) ?: c.secondaryText, 18.dp)
+        // The project's own icon takes the pie's place, so every title starts on the same line.
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            ItemIcon(row.icon, theme.identityColorOrNull(row.color) ?: c.secondaryText, 20.dp) { ProjectPie(row, 20.dp) }
+        }
         Text(row.title, style = rnText(16, 450, 22), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         DeadlineMark(row.deadline)
         if (row.activeTaskCount > 0) Text("${row.activeTaskCount}", style = rnText(14, 500), color = c.secondaryText,
@@ -79,7 +81,8 @@ internal fun ProjectLine(row: ProjectRow, enabled: Boolean, open: () -> Unit) {
 internal fun FoldButton(open: Boolean, name: String, toggle: () -> Unit) {
     val label = "${t(if (open) "markdown.collapse" else "markdown.expand")} $name"
     Box(Modifier.size(48.dp).clip(Corners.controlShape).clickable(role = Role.Button, onClick = toggle).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center) {
-        FoldChevron(open, LocalTheme.current.colors.secondaryText, 16.dp)
+        contentAlignment = Alignment.CenterEnd) {
+        // The arrow has 4dp of space inside its own box, so its tip ends on the 8dp line that the row counts end on.
+        FoldChevron(open, LocalTheme.current.colors.secondaryText, 16.dp, Modifier.padding(end = 4.dp))
     }
 }

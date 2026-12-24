@@ -77,6 +77,8 @@ private val DARK = palette("#0C0C0C", "#161616", "#0C0C0C", "#EDEDED", "#A3A3A3"
 
 private val TERTIARY_LIGHT = rgb("#767676")
 private val TERTIARY_DARK = rgb("#858585")
+private val STAR_LIGHT = rgb("#FFC400")
+private val STAR_DARK = rgb("#FFD426")
 private val STRONG_LINE_LIGHT = rgb("#D9D9D9")
 private val STRONG_LINE_DARK = rgb("#2E2E2E")
 
@@ -143,7 +145,7 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
     val glassFallback = if (isDark) rgba(22, 22, 22, 0.94f) else rgba(250, 250, 250, 0.95f)
     val glassBorder = if (isDark) rgba(255, 255, 255, 0.08f) else rgba(0, 0, 0, 0.08f)
 
-    val star = colors.warning
+    val star = if (isEink) colors.text else if (isDark) STAR_DARK else STAR_LIGHT
     val attention = colors.warning
 
     val context = colors.secondaryText

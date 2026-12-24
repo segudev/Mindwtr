@@ -94,7 +94,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                     else {
                         val readOnly = item.json.getJSONObject("row").optBoolean("readOnly")
                         TaskCardSlot(model, item.key, row, bulkRow(row, readOnly), inboxRow = true, completable = !readOnly) { task, open ->
-                            TaskRowItem(model, task, inboxRow = true, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly), open = open)
+                            TaskRowItem(model, task, inboxRow = true, completable = !readOnly, actions = bulkRow(row, readOnly), open = open)
                         }
                     }
                 }
@@ -118,8 +118,7 @@ private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.m
     // The shared tab header: title with the tool capsule (Search last), then this tab's own controls on the line below.
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SidebarButton(model)
-            Text(view.getString("title"), style = pageTitleStyle, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(view.getString("title"), style = pageTitleStyle, color = c.text, modifier = Modifier.weight(1f).semantics { heading() }.opensSidebar(model))
             ToolCapsule {
                 HeaderButton(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), false, null, idle) { openMindSweep() }
                 QuickFindTool(model)

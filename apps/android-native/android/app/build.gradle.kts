@@ -55,7 +55,7 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 
     buildTypes {
-        getByName("debug") { launcherIdentity("mindwtr-native-dev", "Mindwtr Native Dev") }
+        getByName("debug") { launcherIdentity("mindwtr-native-dev", "Exploration") }
 
         getByName("release") {
             isMinifyEnabled = true

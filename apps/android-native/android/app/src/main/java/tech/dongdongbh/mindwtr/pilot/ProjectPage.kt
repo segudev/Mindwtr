@@ -166,7 +166,7 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
                             val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable || entry.externalReference)
                             val blocked = entry.externalReference && (!completable || menu.projectBulk != null)
                             TaskCardSlot(model, entry.key, entry.row, actions, completable = completable && !blocked) { task, open ->
-                                TaskRowItem(model, task, status = if (blocked) RowStatus.Hidden else RowStatus.Icon, completable = completable && !blocked,
+                                TaskRowItem(model, task, completable = completable && !blocked,
                                     available = entry.sequenceCue == "available", actions = actions, open = open, blocked = blocked)
                             }
                         }

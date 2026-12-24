@@ -69,7 +69,7 @@ fun SavedSearchList(model: InboxViewModel) = with(model.menu) {
                 view.optJSONObject("empty")?.takeIf { rows.isEmpty() }?.let { empty ->
                     item(key = "empty") { EmptyLine(model, empty) }
                 }
-                items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { TaskRowItem(model, it, status = RowStatus.Icon, details = true) } } }
+                items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { TaskRowItem(model, it, details = true) } } }
                 if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
         }

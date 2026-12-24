@@ -176,7 +176,7 @@ private fun TaskCardContent(model: InboxViewModel, task: TaskRow, editor: TaskEd
     var listing by remember(task.id) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(end = if (task.meta.statusControl != null) ROW_HEIGHT else 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = if (!boxed && task.hasStatusDot) ROW_HEIGHT else 12.dp)) {
             if (boxed) RowCheckbox(task.title, on = done, cancelled = cancelled, selecting = false,
                 tick = if (!showing || done || cancelled != null || !writable || failedAction != null) null
                     else RowTick(t("review.markDone")) { view.haptic(Haptic.Complete); taskCard.complete(task, inboxRow) })

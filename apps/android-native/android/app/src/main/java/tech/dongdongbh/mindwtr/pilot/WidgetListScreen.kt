@@ -31,7 +31,7 @@ fun WidgetList(model: InboxViewModel) = with(model.menu) {
                         modifier = Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
-            items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { TaskRowItem(model, it, status = RowStatus.Icon, details = true) } } }
+            items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { TaskRowItem(model, it, details = true) } } }
             if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
         }
     }

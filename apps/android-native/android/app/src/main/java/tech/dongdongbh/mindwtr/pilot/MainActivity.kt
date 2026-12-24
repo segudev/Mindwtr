@@ -196,7 +196,7 @@ class MainActivity : ComponentActivity() {
                                 Box(Modifier.weight(1f)) {
                                     val quick = screen == Screen.Projects && menu.quickView != "projects"
                                     val projectOpen = screen == Screen.Projects && openProjectId != null && !quick
-                                    CompositionLocalProvider(LocalRailed provides railed) { Row(Modifier.fillMaxSize()) {
+                                    Row(Modifier.fillMaxSize()) {
                                         if (railed && !projectOpen) TabRail(model, adaptive)
                                         // The + floats over the list; selecting rows swaps it for the bulk bar.
                                         val floats = !railed && !projectOpen
@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
                                                 StatusMenu(model)
                                             }
                                         }
-                                    } }
+                                    }
                                     if (capture == null && railed) Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                                         ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(true)))
                                     }
@@ -337,13 +337,8 @@ private fun TopBar(model: InboxViewModel, title: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).background(c.bg)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        SidebarButton(model)
-        // Inbox and Today carry their own large heading, so the bar stays a quiet utility strip there.
-        val titled = model.screen != Screen.Inbox && model.screen != Screen.Today
-        Box(Modifier.weight(1f)) {
-            if (titled) Text(title, style = pageTitleStyle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() })
-        }
+        Text(title, style = pageTitleStyle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() }.opensSidebar(model))
         // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
         if (model.screen != Screen.Inbox) AreaTrigger(model, compact = true)
         ToolCapsule { QuickFindTool(model) }
@@ -463,9 +458,6 @@ private fun CaptureFab(model: InboxViewModel) {
     PlusButton(model, t("nav.addTask"), Modifier.navigationBarsPadding().padding(CAPTURE_MARGIN).size(CAPTURE_SIZE).testTag("capture"),
         width = CAPTURE_SIZE, height = CAPTURE_SIZE, shadow = 3.dp) { model.openCapture() }
 }
-
-/** Whether the side rail shows, which carries its own sidebar control. */
-internal val LocalRailed = staticCompositionLocalOf { false }
 
 /** Height at the bottom of the tab content that the floating + covers; scrolling lists pad their end by it so the last row clears it. */
 internal val LocalDockInset = staticCompositionLocalOf { 0.dp }

@@ -34,9 +34,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -58,18 +55,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
@@ -96,10 +91,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,18 +106,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 
-enum class RowStatus { Hidden, Icon }
-
 internal class RowStatusMenu(val task: TaskRow, val commands: State<RowCommands>)
-internal data class RowCommands(val select: (() -> Unit)?, val steps: List<CustomAccessibilityAction>, val selecting: Boolean)
+internal data class RowCommands(val select: (() -> Unit)?, val steps: List<CustomAccessibilityAction>, val delete: (() -> Unit)? = null)
 
-internal fun rowCommands(actions: RowActions?, steps: List<CustomAccessibilityAction>, editable: Boolean, picked: Boolean): RowCommands {
-    val selecting = actions?.selecting == true
-    return RowCommands(
-        actions?.select.takeIf { editable && !selecting },
-        if (editable && (!selecting || picked)) steps else emptyList(),
-        selecting,
-    )
+internal fun rowCommands(actions: RowActions?, steps: List<CustomAccessibilityAction>, editable: Boolean): RowCommands {
+    val usable = editable && actions?.selecting != true
+    return RowCommands(actions?.select.takeIf { usable }, if (usable) steps else emptyList(), actions?.delete)
 }
 
 
@@ -138,7 +124,7 @@ private val MENU_STATUSES = listOf("inbox", "next", "waiting", "someday", "done"
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun TaskRowItem(
-    model: InboxViewModel, task: TaskRow, status: RowStatus = RowStatus.Hidden, star: RowStar = RowStar.Hidden,
+    model: InboxViewModel, task: TaskRow, star: RowStar = RowStar.Hidden,
     completable: Boolean = true, available: Boolean = false, focusHighlight: Boolean = false,
     starBlocked: String? = null, details: Boolean = false, actions: RowActions? = null, inboxRow: Boolean = false,
     open: (() -> Unit)? = null, blocked: Boolean = false,
@@ -168,17 +154,19 @@ fun TaskRowItem(
     val drag = LocalDragActions.current
     val picked = selecting && (drag?.picked ?: (actions?.selected == true))
     val editable = completable && !settling && !blocked
-    val commands = rowCommands(actions, drag?.steps.orEmpty(), editable, picked)
+    val commands = rowCommands(actions, drag?.steps.orEmpty(), editable)
     val currentCommands = rememberUpdatedState(commands)
     DisposableEffect(task.id, task.taskRevision) {
         onDispose { if (statusMenu?.commands === currentCommands) showStatusMenu(null) }
     }
     val showMenu = { showStatusMenu(RowStatusMenu(task, currentCommands)) }
+    val owed = failedAction
+    val canShowMenu = editable && !selecting && writable && !busy
+        && (owed == null || (owed.kind == "update" && owed.id == task.id && owed.base == mapOf("status" to task.status)))
     val runSwipe = { action: SwipeAction ->
         when (action.id) {
             "done" -> finish()
             "focus" -> swipeFocus(task)
-            "dates" -> openDates(task)
             "delete" -> actions?.delete?.invoke() ?: editorMenu.deleteRow(task.id, task.taskRevision)
             else -> action.status?.let { target -> listed?.invoke(target) ?: changeStatus(task, target) }
         }
@@ -193,9 +181,7 @@ fun TaskRowItem(
     val selectLong = (actions?.longPress ?: actions?.select).takeIf { !settling }
     val longPress = selectLong.takeIf { drag == null }
     val currentLongPress by rememberUpdatedState(longPress)
-    val strip = theme.priority(meta.priority)
     val showStar = star != RowStar.Hidden && meta.canFocus
-    val showStatus = status != RowStatus.Hidden && meta.statusControl != null
     val highlighted = listed == null && isHighlighted(task.id) && !selecting
     val fill = when {
         picked -> c.filterBg
@@ -206,6 +192,7 @@ fun TaskRowItem(
         else -> null
     }
     val boxed = selecting || done || cancelled != null || (completable && task.status != "reference")
+    val statusDot = !boxed && task.hasStatusDot
     val restore = swipeRight?.takeIf { it.id == "restore" }
     val tick = rowTick(selecting, ticked, done || cancelled != null,
         complete = if (canTick) RowTick(t("review.markDone"), finish) else null,
@@ -221,16 +208,16 @@ fun TaskRowItem(
                 .pointerInput(canEdit, selecting, longPress != null) {
                     detectTapGestures(onLongPress = longPress?.let { { _: Offset -> if (canEdit) { view.haptic(Haptic.Select); currentLongPress?.invoke() } } }) { if (canEdit) onTap() }
                 }
-                .then(if (strip == null) Modifier else Modifier.drawBehind {
-                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - 9.dp.toPx() else 6.dp.toPx()
-                    drawRoundRect(strip, Offset(x, 10.dp.toPx()), Size(3.dp.toPx(), size.height - 20.dp.toPx()), CornerRadius(2.dp.toPx()))
-                })
                 .heightIn(min = ROW_HEIGHT)
-                .padding(start = if (boxed) 0.dp else 16.dp, end = if (showStatus || showStar) 0.dp else 12.dp),
+                .padding(start = if (boxed) 0.dp else 16.dp, end = if (statusDot || showStar) 0.dp else 12.dp),
         ) {
-            if (boxed) RowCheckbox(task.title, on = if (selecting) picked else done, cancelled = cancelled?.text?.takeIf { !selecting }, selecting = selecting, tick = tick)
+            if (boxed) RowCheckbox(task.title, on = if (selecting) picked else done, cancelled = cancelled?.text?.takeIf { !selecting }, selecting = selecting, tick = tick,
+                onLongPress = showMenu.takeIf { canShowMenu }, onHold = drag?.hold)
             Column(Modifier.weight(1f).padding(top = lead, bottom = 9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Like Things: a small star before the title, unless the row already ends with its star button.
+                    if (task.isFocusedToday && !showStar) Icon(Lucide.StarFilled, null, tint = theme.star,
+                        modifier = Modifier.padding(end = 6.dp).size(15.dp).testTag("task-focus-star"))
                     // Hugs its text so the repeat and notes glyphs trail the title on every row, not the star or the row edge.
                     Text(task.title, style = taskTitleStyle.copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
                         color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -250,6 +237,7 @@ fun TaskRowItem(
                             .graphicsLayer { alpha = 1f - 0.4f * faded() })
                     if (!details && meta.parts.any { it.kind == "recurrence" }) TitleGlyph(Lucide.Repeat)
                     if (!details && meta.hasDescription) TitleGlyph(Lucide.AlignLeft)
+                    if (meta.parts.any { it.kind == "checklist" }) TitleGlyph(Lucide.ListChecks, t("taskEdit.checklist"))
                 }
                 if (details) meta.description?.let { json ->
                     val description = remember(json) { JSONObject(json) }
@@ -258,13 +246,9 @@ fun TaskRowItem(
                         style = rnText(12, 400), color = c.secondaryText, overflow = TextOverflow.Ellipsis,
                         maxLines = if (task.status == "reference") 3 else 1, modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
                 }
-                RowDetails(meta, details, editCompleted) { toggleRowChecklist(task.id) }
+                RowDetails(meta, details, editCompleted)
                 task.revealLabel?.let { MetaText(it, c.secondaryText, 600, Modifier.padding(top = 4.dp)) }
                 actions?.footer?.invoke()
-                if (rowChecklistOpen[task.id] == true) {
-                    LaunchedEffect(task.taskRevision) { readRowChecklist(task.id) }
-                    RowChecklistItems(model, task.id, selecting, blocked)
-                }
                 meta.shownAge(details)?.let { age ->
                     Row(Modifier.padding(top = 4.dp).clearAndSetSemantics { contentDescription = age; testTag = "task-age" },
                         verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +258,7 @@ fun TaskRowItem(
                 }
             }
             if (showStar) StarButton(model, task, starBlocked?.takeIf { !task.isFocusedToday }, settling)
-            if (showStatus) StatusControl(model, task, editable && (!selecting || commands.steps.isNotEmpty()), selecting, showMenu)
+            if (statusDot) StatusDot(task, canShowMenu, showMenu)
         }
     }
 }
@@ -282,8 +266,8 @@ fun TaskRowItem(
 internal val ROW_HEIGHT = 48.dp
 
 @Composable
-private fun TitleGlyph(icon: ImageVector) =
-    Icon(icon, null, tint = LocalTheme.current.colors.secondaryText, modifier = Modifier.padding(start = 6.dp).size(13.dp))
+private fun TitleGlyph(icon: ImageVector, label: String? = null) =
+    Icon(icon, label, tint = LocalTheme.current.colors.secondaryText, modifier = Modifier.padding(start = 6.dp).size(13.dp))
 
 
 internal class RowTick(val label: String, val onClick: () -> Unit)
@@ -295,15 +279,24 @@ internal fun rowTick(selecting: Boolean, ticked: Boolean?, closed: Boolean, comp
     else -> complete
 }
 
+/** The row's one circle: a tap ticks the task and a long press opens its status menu. [onHold] keeps the list from lifting the row on that press. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: RowTick?) {
+internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: RowTick?,
+                         onLongPress: (() -> Unit)? = null, onHold: (() -> Unit)? = null) {
     val theme = LocalTheme.current
     val c = theme.colors
     val progress = rememberProgress(on, Motion.SLOW)
     val line = if (theme.isEink) c.text else c.secondaryText.copy(alpha = 0.78f)
     val ink = theme.onActionSurface(c.tint)
     val label = if (tick == null) title else "${tick.label}, $title"
-    val target = if (selecting) Modifier else Modifier.clip(CircleShape).clickable(enabled = tick != null, role = Role.Checkbox) { tick?.onClick?.invoke() }
+    val hold by rememberUpdatedState(onHold)
+    val target = if (selecting) Modifier else Modifier
+        .then(if (onLongPress == null || onHold == null) Modifier else Modifier.pointerInput(Unit) {
+            awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); hold?.invoke() }
+        })
+        .clip(CircleShape).combinedClickable(enabled = tick != null || onLongPress != null, role = Role.Checkbox,
+            onLongClickLabel = onLongPress?.let { t("task.aria.changeStatusHint") }, onLongClick = onLongPress) { tick?.onClick?.invoke() }
         .semantics {
             contentDescription = label
             if (cancelled != null) stateDescription = cancelled else toggleableState = ToggleableState(on)
@@ -333,13 +326,12 @@ internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecti
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RowDetails(meta: RowMeta, details: Boolean, editCompleted: (() -> Unit)?, toggleChecklist: () -> Unit) {
-    val shown = meta.parts.filter { details || !it.detail || it.kind == "tag" }
+private fun RowDetails(meta: RowMeta, details: Boolean, editCompleted: (() -> Unit)?) {
+    val shown = meta.parts.filter { it.kind != "checklist" && (details || !it.detail || it.kind == "tag") }
     if (shown.isEmpty()) return
     val (due, parts) = shown.partition { it.kind == "due" }
     val part: @Composable (MetaPart) -> Unit = { part ->
-        if (part.kind == "checklist") ChecklistBadge(part, toggleChecklist)
-        else Box(Modifier.clearAndSetSemantics { }) { MetaPartView(part, if (part.kind == "completed") editCompleted else null) }
+        Box(Modifier.clearAndSetSemantics { }) { MetaPartView(part, if (part.kind == "completed") editCompleted else null) }
     }
     Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         FlowRow(Modifier.weight(1f, fill = !details), maxLines = if (details) Int.MAX_VALUE else 1,
@@ -381,53 +373,6 @@ private fun MetaPartView(part: MetaPart, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun ChecklistBadge(part: MetaPart, toggle: () -> Unit) {
-    val label = t("checklist.progress")
-    Box(Modifier.clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = "row-checklist-toggle"; onClick { toggle(); true } }
-        .clickable(role = Role.Button, onClick = toggle)) {
-        MetaIcon(Lucide.ListChecks, "${part.done}/${part.of}", 13)
-    }
-}
-
-
-@Composable
-private fun RowChecklistItems(model: InboxViewModel, taskId: String, selecting: Boolean, blocked: Boolean) = with(model) {
-    val c = LocalTheme.current.colors
-    val read = rowChecklists[taskId] ?: return
-    val items = shownRowChecklistItems(taskId)
-    if (items.isEmpty()) return
-    val tappable = !blocked && rowChecklistTappable(read)
-    val labels = read.optJSONObject("markdownLabels") ?: JSONObject()
-    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (item in items) {
-            val text = buildAnnotatedString {
-                append(if (item.completed) "\u2713 " else "\u25CB ")
-                append(inline(item.inline, labels, c.tint, c.secondaryText, c.cardBg) { })
-            }
-            Text(text, style = rnText(11, 400).copy(textDecoration = if (item.completed) TextDecoration.LineThrough else null),
-                color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().fade(if (item.completed) 0.6f else 1f)
-                    .clearAndSetSemantics {
-                        contentDescription = item.title; role = Role.Checkbox; toggleableState = ToggleableState(item.completed); testTag = "row-checklist-item"
-                        if (tappable) onClick { tickRowChecklistItem(taskId, item); true } else disabled()
-                    }
-                    .clickable(enabled = tappable) { tickRowChecklistItem(taskId, item) }
-                    .padding(vertical = 2.dp))
-        }
-        if (!selecting && tappable) {
-            val draft = rowChecklistDrafts[taskId].orEmpty()
-            val addLabel = read.getString("addLabel")
-            BasicTextField(draft, { typeRowChecklistDraft(taskId, it) }, singleLine = true, textStyle = rnText(11, 400).copy(color = c.text),
-                cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (!submitRowChecklistDraft(taskId)) defaultKeyboardAction(ImeAction.Done) }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp).semantics { contentDescription = addLabel }.testTag("row-checklist-add").padding(vertical = 4.dp),
-                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (draft.isEmpty()) Text("+ $addLabel", style = rnText(11, 400), color = c.secondaryText); inner() } })
-        }
-    }
-}
-
-
-@Composable
 private fun MetaIcon(icon: ImageVector, text: String, size: Int = 12, color: Color = LocalTheme.current.colors.secondaryText, weight: Int = 500) =
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = color, modifier = Modifier.size(size.dp))
@@ -465,15 +410,14 @@ internal fun focusStarAlpha(focused: Boolean, disabled: Boolean): Float = rnLuci
 internal fun rnLucideStyleAlpha(opacity: Float): Float = opacity * opacity * opacity
 
 
+/** Reference rows have no circle to hold, so they keep a button for the status menu. */
+internal val TaskRow.hasStatusDot get() = status == "reference" && meta.statusControl != null
+
 @Composable
-private fun StatusControl(model: InboxViewModel, task: TaskRow, editable: Boolean, selecting: Boolean, showMenu: () -> Unit) = with(model) {
-    val theme = LocalTheme.current
-    val colors = theme.status(task.status)
-    val label = task.meta.statusControl ?: return
-    val owed = failedAction
-    val enabled = editable && writable && !busy && (owed == null || (owed.kind == "update" && owed.id == task.id && owed.base == mapOf("status" to task.status)))
-    val spoken = if (selecting) t("things.move") else t("task.aria.changeStatus").replace("{{status}}", label)
-    val tap = Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = if (selecting) null else t("task.aria.changeStatusHint"), onClick = showMenu)
+private fun StatusDot(task: TaskRow, enabled: Boolean, showMenu: () -> Unit) {
+    val colors = LocalTheme.current.status(task.status)
+    val spoken = t("task.aria.changeStatus").replace("{{status}}", task.meta.statusControl.orEmpty())
+    val tap = Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = t("task.aria.changeStatusHint"), onClick = showMenu)
         .semantics { contentDescription = spoken }
     Box(Modifier.size(ROW_HEIGHT).then(tap), contentAlignment = Alignment.Center) {
         Icon(Lucide.CircleDot, null, tint = colors.text, modifier = Modifier.size(16.dp))
@@ -497,70 +441,53 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
     Box(Modifier.fillMaxSize().windowScrim(theme.menuScrim).pointerInput(Unit) { detectTapGestures { showStatusMenu(null) } }
         .padding(20.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
-            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(20.dp)) {
+            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(16.dp).testTag("row-menu")) {
             val idle = menu.idle
-            Text(t(if (commands.selecting) "things.move" else "taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().semantics { heading() })
-            if (commands.selecting) {
-                RowCommandButtons(commands, idle) { showStatusMenu(null) }
-                return@Column
-            }
-            val share = if (LocalDensity.current.fontScale > 1.3f) 1f else 0.42f
-            FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val then = { action: () -> Unit -> { showStatusMenu(null); action() } }
+            Text(task.title, style = rnText(16, 600), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics { heading() })
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.15f) 2 else MENU_STATUSES.size) {
                 for (status in MENU_STATUSES) {
                     val colors = theme.status(status)
                     val current = status == task.status
                     val enabled = writable && !busy && (failedAction == null
                         || failedAction == if (status == "done") completeAction(task.id, task.taskRevision) else statusAction(task, status))
 
-                    val backdate = if (status == "done" && task.status != "done" && failedAction == null) { { showStatusMenu(null); completedAt.open(task, "complete") } } else null
-                    Row(
-                        Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth(share).clip(Corners.floatingShape).then(if (current) Modifier.background(colors.bg) else Modifier)
-                            .rnBorder(1.dp, colors.text, Corners.floatingShape)
+                    val backdate = if (status == "done" && task.status != "done" && failedAction == null) then { completedAt.open(task, "complete") } else null
+                    Column(
+                        Modifier.weight(1f).fade(if (enabled) 1f else 0.5f).heightIn(min = 52.dp).clip(Corners.controlShape)
+                            .then(if (current) Modifier.background(colors.bg).rnBorder(1.dp, colors.text, Corners.controlShape) else Modifier)
                             .combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = backdate?.let { t("task.completeBackdateHintMobile") },
                                 onLongClick = backdate) { if (backdate != null) view.haptic(Haptic.Complete); chooseStatus(task, status) }
                             .semantics { selected = current }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(colors.text))
-                        Text(t("status.$status").replaceFirstChar { it.uppercase() }, style = rnText(14, 500), color = c.text,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(colors.text))
+                        Text(t("status.$status").replaceFirstChar { it.uppercase() }, style = rnText(12, 500), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            RowCommandButtons(commands, idle) { showStatusMenu(null) }
-
-            Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(t("task.destination"), style = rnText(13, 600), color = c.secondaryText, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().semantics { heading() })
-                StatusMenuAction(t("things.when"), idle) { showStatusMenu(null); openDates(task) }
-                StatusMenuAction(t("task.moveToProjectOrArea"), idle) { openDestination(task) }
-                menu.moveLabel(task)?.let { moveLabel ->
-                    StatusMenuAction(moveLabel, idle) { showStatusMenu(null); menu.openMove(listOf(task.id), JSONObject().put(task.id, task.taskRevision)) }
-                }
-                if (checklistMoveEligible == task.id) StatusMenuAction(t("task.addToChecklist"), idle) { openChecklistTargets(task) }
+            MenuDivider()
+            MenuRow(Lucide.CalendarDays, t("things.when"), "row-menu-when", idle, onClick = then { openDates(task) })
+            MenuRow(Lucide.Folder, t("things.move"), "row-menu-move", idle) { openDestination(task) }
+            menu.moveLabel(task)?.let { label ->
+                MenuRow(Lucide.ArrowRight, label, "row-menu-section", idle,
+                    onClick = then { menu.openMove(listOf(task.id), JSONObject().put(task.id, task.taskRevision)) })
             }
-
-            val context = LocalContext.current
-            Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusMenuAction(t("task.copyTaskLink"), true) { showStatusMenu(null); copyTaskReference(context, task.id, link = true) }
-                StatusMenuAction(t("task.copyTaskId"), true) { showStatusMenu(null); copyTaskReference(context, task.id, link = false) }
-            }
+            if (checklistMoveEligible == task.id) MenuRow(Lucide.ListPlus, t("task.addToChecklist"), "row-menu-checklist", idle) { openChecklistTargets(task) }
+            commands.select?.let { select -> MenuRow(Lucide.CheckCircle2, t("task.select"), "row-menu-select", idle, onClick = then(select)) }
+            for (step in commands.steps) MenuRow(if (step.label == t("things.moveUp")) Lucide.ArrowUp else Lucide.ArrowDown, step.label, "row-menu-step", idle,
+                onClick = then { step.action() })
+            MenuDivider()
+            MenuRow(Lucide.Trash2, t("common.delete"), "row-menu-delete", idle, danger = true,
+                onClick = then { commands.delete?.invoke() ?: editorMenu.deleteRow(task.id, task.taskRevision) })
         }
     }
 }
 
-
-@Composable
-private fun RowCommandButtons(commands: RowCommands, idle: Boolean, close: () -> Unit) {
-    if (commands.select == null && commands.steps.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        commands.select?.let { select -> StatusMenuAction(t("task.select"), idle) { close(); select() } }
-        for (step in commands.steps) StatusMenuAction(step.label, idle) { close(); step.action() }
-    }
-}
 
 @Composable
 private fun ChecklistTargetPicker(model: InboxViewModel) = with(model) {
@@ -593,18 +520,6 @@ private fun DatesSheet(model: InboxViewModel) = with(model) {
         sheet.getString("status") == "someday", writable && !busy && failedAction == null, ::closeDates,
         apply = { menu.command("taskDatesSave", JSONObject().put("revisions", sheet.getJSONObject("revisions")).put("schedule", it)) })
 }
-
-@Composable
-private fun StatusMenuAction(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val shape = Corners.floatingShape
-    Box(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 48.dp).clip(shape).rnBorder(1.dp, c.border, shape)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
-        .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = rnText(14, 500), color = c.text, textAlign = TextAlign.Center)
-    }
-}
-
 
 @Composable
 internal fun toastBottomAboveNavigationBar(): Dp {
@@ -658,7 +573,6 @@ private fun swipeColor(theme: MindwtrTheme, id: String): Color = when (id) {
     "done" -> theme.status("done").text
     "focus" -> theme.star
     "next" -> theme.status("next").text
-    "dates" -> theme.status("someday").text
     "restore" -> theme.status("inbox").text
     else -> theme.einkSafe(theme.deleteAction)
 }
@@ -666,7 +580,6 @@ private fun swipeColor(theme: MindwtrTheme, id: String): Color = when (id) {
 private fun swipeIcon(action: SwipeAction): ImageVector = when (action.id) {
     "done" -> Lucide.Circle
     "focus" -> if (action.focused) Lucide.StarFilled else Lucide.Star
-    "dates" -> Lucide.CalendarDays
     "restore" -> Lucide.RotateCcw
     "next" -> Lucide.ArrowRight
     else -> Lucide.Trash2
@@ -681,8 +594,8 @@ internal fun swipeOffset(dragged: Float, commit: Float, right: Boolean, left: Bo
 internal fun startsRowSwipe(x: Float, width: Int, rtl: Boolean): Boolean = (if (rtl) width - x else x) in 0f..width * SWIPE_ZONE
 
 /**
- * A row's own sideways swipe. It starts only on the leading part of the row, over the check and the title, and only toward a side
- * that has an action. Every other drag is left for the sidebar.
+ * A row's own sideways swipe, only toward a side that has an action. Toward the end, which also opens the sidebar, it starts only on
+ * the leading part of the row, over the check and the title. Toward the start it can begin anywhere.
  */
 @Composable
 internal fun Modifier.rowSwipe(enabled: Boolean, right: Boolean = true, left: Boolean = true, anywhere: () -> Boolean = { false },
@@ -698,10 +611,10 @@ internal fun Modifier.rowSwipe(enabled: Boolean, right: Boolean = true, left: Bo
     return pointerInput(rtl) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (!whole() && !startsRowSwipe(down.position.x, size.width, rtl)) return@awaitEachGesture
+            val leading = whole() || startsRowSwipe(down.position.x, size.width, rtl)
             var first = 0f
             val begun = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                if (if (over > 0f) takesRight else takesLeft) { change.consume(); first = over }
+                if ((if (over > 0f) takesRight else takesLeft) && (leading || (over > 0f) == rtl)) { change.consume(); first = over }
             } ?: return@awaitEachGesture
             var finished = false
             start()

@@ -99,7 +99,7 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
     val entries = remember(content, folded) { content?.let { homeEntries(it, folded) }.orEmpty() }
     PullToSync(model, modifier) {
         DragList(model, home?.let { DragSource(it.view, it.revision, "projects", manual = true, cross = true) }, entries, Modifier.fillMaxSize().imePadding(),
-            PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + windowNavigationBottom()), scroll, before = {
+            PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp + windowNavigationBottom()), scroll, before = {
             if (home == null || content == null) return@DragList
             for (list in content.lists) {
                 val id = list.getString("id")
@@ -172,7 +172,7 @@ private fun HomeAreaHeading(model: InboxViewModel, area: HomeArea, open: Boolean
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val color = theme.identityColorOrNull(area.json.menuText("color")) ?: c.secondaryText
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                ItemIcon(area.json.menuText("icon"), color, 18.dp) { Box(Modifier.size(8.dp).background(color, CircleShape)) }
+                ItemIcon(area.json.menuText("icon"), color, 20.dp) { Box(Modifier.size(8.dp).background(color, CircleShape)) }
             }
             Text(name, style = rnText(16, 650, 22), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

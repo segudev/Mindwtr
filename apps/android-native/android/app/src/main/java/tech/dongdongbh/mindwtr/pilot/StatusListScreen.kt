@@ -47,7 +47,7 @@ fun StatusList(model: InboxViewModel) = with(model.menu) {
                     if (row == null) GroupHeading(model, item.json)
                     else {
                         val readOnly = item.json.getJSONObject("row").optBoolean("readOnly")
-                        TaskRowItem(model, row, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly))
+                        TaskRowItem(model, row, completable = !readOnly, actions = bulkRow(row, readOnly))
                     }
                 }
             }

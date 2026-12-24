@@ -103,7 +103,6 @@ export const en: Record<string, string> = {
     'viewSections.new': "New section",
     'projects.new': 'New project',
     'nav.history': 'History',
-    'task.dates': 'Dates…',
     'task.moveTo': 'Move to…',
     'task.moveToProjectOrArea': 'Move to project or area…',
     'task.destination': 'Destination',

@@ -42,7 +42,7 @@ fun WaitingList(model: InboxViewModel) = with(model.menu) {
             IconEmptyState(Lucide.CirclePauseThin, empty.getString("title"), empty.getString("hint"))
         }
         items(rows, key = { it.key }) { item ->
-            Box(rowMotion().padding(horizontal = 16.dp)) { item.row?.let { TaskRowItem(model, it, status = RowStatus.Icon, details = true, actions = bulkRow(it)) } }
+            Box(rowMotion().padding(horizontal = 16.dp)) { item.row?.let { TaskRowItem(model, it, details = true, actions = bulkRow(it)) } }
         }
         if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
     }

@@ -2,7 +2,7 @@ import { tFallback, type TranslateFn } from './i18n';
 import type { Task, TaskStatus } from './types';
 
 
-export type TaskRowSwipeActionId = 'done' | 'focus' | 'dates' | 'delete' | 'restore' | 'next';
+export type TaskRowSwipeActionId = 'done' | 'focus' | 'delete' | 'restore' | 'next';
 
 export type TaskRowSwipeAction = {
     id: TaskRowSwipeActionId;
@@ -27,10 +27,7 @@ export function buildTaskRowSwipeActions(task: Pick<Task, 'status' | 'isFocusedT
         case 'someday': {
             const focused = task.isFocusedToday === true;
             const label = focused ? tFallback(t, 'agenda.removeFromFocus', 'Remove from focus') : tFallback(t, 'digest.focus', 'Focus');
-            return {
-                swipeRight: { id: 'focus', label, focused },
-                swipeLeft: { id: 'dates', label: tFallback(t, 'task.dates', 'Dates…') },
-            };
+            return { swipeRight: { id: 'focus', label, focused }, swipeLeft: remove };
         }
         case 'done':
             return { swipeRight: { id: 'restore', label: tFallback(t, 'archived.restoreToInbox', 'Restore'), status: 'inbox' }, swipeLeft: remove };

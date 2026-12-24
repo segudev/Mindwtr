@@ -9,10 +9,10 @@ const ids = (status: TaskStatus) => {
 
 describe('buildTaskRowSwipeActions', () => {
     it.each<[TaskStatus, string, string]>([
-        ['inbox', 'focus', 'dates'],
-        ['next', 'focus', 'dates'],
-        ['waiting', 'focus', 'dates'],
-        ['someday', 'focus', 'dates'],
+        ['inbox', 'focus', 'delete'],
+        ['next', 'focus', 'delete'],
+        ['waiting', 'focus', 'delete'],
+        ['someday', 'focus', 'delete'],
         ['done', 'restore', 'delete'],
         ['reference', 'next', 'delete'],
         ['archived', 'done', 'delete'],

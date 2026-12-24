@@ -59,7 +59,7 @@ val LABEL_KEYS = listOf(
     "taskEdit.startModeAbsolute", "taskEdit.startModeRelative", "taskEdit.relativeStartAmount", "taskEdit.relativeStartBeforeDue",
     "taskEdit.dateOnly", "taskEdit.timeSpentLabel", "recurrence.weekUnit", "recurrence.monthUnit", "recurrence.yearUnit",
     "recurrence.endsLabel", "recurrence.endsNever", "recurrence.endsOnDate", "recurrence.endsAfterCount", "recurrence.occurrenceUnit",
-    "viewSections.somedaySection", "taskEdit.checklist", "checklist.progress", "task.addToChecklist", "taskEdit.tab.list", "attachments.title",
+    "viewSections.somedaySection", "taskEdit.checklist", "task.addToChecklist", "taskEdit.tab.list", "attachments.title",
     "process.waitingFor", "process.waitingForDesc",
     "status.inbox", "status.next", "status.waiting", "status.someday", "status.reference", "status.done",
     "priority.low", "priority.medium", "priority.high", "priority.urgent",
@@ -69,7 +69,7 @@ val LABEL_KEYS = listOf(
     "common.error", "markdown.openLinkFailed", "markdown.copyLink", "markdown.copyLinkFailed",
     "inbox.empty", "inbox.emptyAddHint", "agenda.allClear", "agenda.noTasks", "projects.empty",
     "agenda.addToFocus", "agenda.removeFromFocus", "agenda.focusWhenAvailable", "projects.addToFocus", "projects.removeFromFocus",
-    "taskStatus.changeStatus", "task.aria.changeStatus", "task.aria.changeStatusHint",
+    "task.aria.changeStatus", "task.aria.changeStatusHint",
     "projects.addPlaceholder", "projects.add", "projects.areaFilter", "agenda.reviewDueProjects", "common.open",
     "agenda.collapseOtherSections", "agenda.expandOtherSections", "status.active", "status.archived",
 
@@ -111,7 +111,7 @@ val LABEL_KEYS = listOf(
 
     "projects.moveProjectFailed", "areas.manage", "projects.manageAreas", "projects.renameArea", "areas.new", "areas.nameExists", "projects.changeColor", "common.rename", "projects.sortByName", "projects.sortByColor", "projects.colorNone", "projects.color", "projects.useAreaColor", "sort.label",
 
-    "task.copyTaskLink", "task.copyTaskId", "task.moveToProjectOrArea", "list.taskCopied", "list.taskCopyFailed", "taskEdit.duplicateTask", "task.duplicateFailed",
+    "task.copyTaskLink", "task.copyTaskId", "list.taskCopied", "list.taskCopyFailed", "taskEdit.duplicateTask", "task.duplicateFailed",
     "task.createProjectFromTask", "task.promoteToProjectCreated", "task.promoteToProjectMoved", "task.promoteToProjectFailed",
     "projects.projectName", "task.keepChecklistDescription", "task.expandChecklist", "task.expandChecklistDescription",
     "reference.convertToAction", "task.convertToSection",

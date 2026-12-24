@@ -115,10 +115,10 @@ internal fun ProjectMenuSheet(model: InboxViewModel) = with(model.projectDetails
 }
 
 @Composable
-private fun MenuDivider() = Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(LocalTheme.current.colors.border))
+internal fun MenuDivider() = Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(LocalTheme.current.colors.border))
 
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, tag: String, enabled: Boolean, description: String? = null, danger: Boolean = false,
+internal fun MenuRow(icon: ImageVector, label: String, tag: String, enabled: Boolean, description: String? = null, danger: Boolean = false,
                     value: String? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).fade(if (enabled) 1f else 0.45f).clip(Corners.controlShape)

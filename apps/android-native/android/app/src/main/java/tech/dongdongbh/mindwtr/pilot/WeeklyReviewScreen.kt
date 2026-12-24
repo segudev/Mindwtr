@@ -223,7 +223,7 @@ private fun LazyListScope.stepHint(text: String) = item(key = "hint") {
 
 @Composable
 private fun ReviewRow(model: InboxViewModel, row: TaskRow) = with(model.menu) {
-    TaskRowItem(model, row, status = RowStatus.Icon, details = true, actions = RowActions(
+    TaskRowItem(model, row, details = true, actions = RowActions(
         status = { status -> act("reviewAction", setTaskStatus(row.id, status, row.taskRevision)) },
         delete = { act("reviewAction", trashTask(row.id, row.taskRevision)) },
     ))

@@ -18,7 +18,7 @@ There are two build types:
 
 | Build | Application ID | Use |
 | --- | --- | --- |
-| debug | `tech.dongdongbh.mindwtr.nativeclient.dev` | "Mindwtr Native Dev", the build on the phone |
+| debug | `tech.dongdongbh.mindwtr.nativeclient.dev` | "Exploration", the build on the phone |
 | release | `tech.dongdongbh.mindwtr` | Needs a release key |
 
 Do not change the debug application ID, its signing key, or the names of its database and private files. The app on the phone would lose its data. If an install reports a signature conflict, do not uninstall the app.

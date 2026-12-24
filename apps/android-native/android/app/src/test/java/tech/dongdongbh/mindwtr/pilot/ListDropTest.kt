@@ -80,7 +80,7 @@ class ListDropTest {
         fun commands(manual: Boolean, cross: Boolean, editable: Boolean = true) = rowCommands(
             RowActions(select = { selected = true }),
             DragSource(rows, "1", "today", manual, cross).rowSteps(rows, b, setOf(b.key), true, { it }, sent::add),
-            editable, picked = false)
+            editable)
         val locked = commands(manual = true, cross = true, editable = false)
         assertNull(locked.select)
         assertTrue(locked.steps.isEmpty())
@@ -95,16 +95,16 @@ class ListDropTest {
         assertTrue(commands(manual = false, cross = false).steps.isEmpty())
     }
 
-    @Test fun onlyPickedRowsCanMoveTheSelectionAndItsMembersAreSkipped() {
+    @Test fun movingASelectionSkipsItsMembersAndTheRowMenuStaysOut() {
         val rows = listOf("a", "b", "c").map { DropRow(it, "inbox", "main", it) }
         val sent = mutableListOf<InsertionPlace>()
         val source = DragSource(rows, "1", "inbox", manual = true, cross = false)
         val steps = source.rowSteps(rows, rows.first(), setOf("a", "b"), true, { it }, sent::add)
         val bulk = RowActions(selecting = true, select = { error("must not start another selection") })
-        assertTrue(rowCommands(bulk, steps, editable = true, picked = false).steps.isEmpty())
-        val commands = rowCommands(bulk, steps, editable = true, picked = true)
+        val commands = rowCommands(bulk, steps, editable = true)
         assertNull(commands.select)
-        assertTrue(commands.steps.single().action())
+        assertTrue(commands.steps.isEmpty())
+        assertTrue(steps.single().action())
         assertEquals(InsertionPlace("inbox", "main", "c", true, "c"), sent.single())
     }
 

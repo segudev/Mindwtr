@@ -81,6 +81,7 @@ internal data class DragActions(
     val steps: List<CustomAccessibilityAction> = emptyList(),
     val moves: List<CustomAccessibilityAction> = emptyList(),
     val picked: Boolean? = null,
+    val hold: () -> Unit = {},
 )
 internal val LocalDragActions = compositionLocalOf<DragActions?> { null }
 
@@ -149,6 +150,9 @@ private class Sent(val version: Any, val moving: Set<String>, val place: Inserti
 
 private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     val targets = ListDropTargets(scroll)
+    /** The finger went down on a row's circle, whose long press opens the status menu instead of lifting the row. */
+    var held = false
+    val hold = { held = true }
     var source: DragSource? = null
     var entries = emptyList<DragEntry<T>>()
         set(next) {
@@ -490,6 +494,7 @@ internal fun <T> DragList(
     val input = Modifier.pointerInput(drag, rtl, startPadding) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            drag.held = false
             val from = drag.source
             if (from == null || down.isConsumed || !drag.free(model)) return@awaitEachGesture
             val hit = drag.visible().firstOrNull { down.position.y >= it.top && down.position.y < it.top + it.height } ?: return@awaitEachGesture
@@ -515,7 +520,7 @@ internal fun <T> DragList(
                 true
             }
             val sliding = range
-            if (ended != null && sliding == null) return@awaitEachGesture
+            if (sliding == null && (ended != null || drag.held)) return@awaitEachGesture
             if (sliding == null && !from.movable) {
                 // The long press selected the row: the rest of the gesture must not scroll or pull to sync.
                 if (entry.task != null) while (true) {
@@ -597,7 +602,7 @@ internal fun <T> DragList(
                     } else {
                         val actions = remember(source?.version, source?.bulk, source?.manual, source?.cross, entries, entry) { if (source?.movable == true) drag.moves(model, entry) else DragActions() }
                         val picked by remember(slide, row?.id) { derivedStateOf { slide?.let { (row?.id in it.current) != it.source.except } } }
-                        CompositionLocalProvider(LocalDragActions provides if (row?.id != null && (source?.movable == true || slide != null)) actions.copy(picked = picked) else null) {
+                        CompositionLocalProvider(LocalDragActions provides if (row?.id != null && (source?.movable == true || slide != null)) actions.copy(picked = picked, hold = drag.hold) else null) {
                             content(entry.value)
                         }
                     }

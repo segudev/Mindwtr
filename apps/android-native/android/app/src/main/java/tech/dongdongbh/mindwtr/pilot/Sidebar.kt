@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +34,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,8 +119,8 @@ private fun sidebarLabel(model: InboxViewModel): String = listOfNotNull(homeLabe
 }).joinToString(", ")
 
 /**
- * The page with the sidebar behind its leading edge. Swiping toward the end anywhere on the page, or the header's sidebar button,
- * slides the page aside; swiping back, tapping the page or Back returns it. A row's own swipe, which starts on its leading part, and sideways scrollers come first.
+ * The page with the sidebar behind its leading edge. Swiping toward the end anywhere on the page
+ * slides the page aside; swiping back, tapping the page or Back returns it. A row's own swipe toward the end, which starts on its leading part, and sideways scrollers come first.
  */
 @Composable
 fun SidebarHost(model: InboxViewModel, enabled: Boolean, page: @Composable () -> Unit) {
@@ -179,16 +180,10 @@ fun SidebarHost(model: InboxViewModel, enabled: Boolean, page: @Composable () ->
 }
 
 
-/** Opens the sidebar from a page header, carrying the sync state. The side rail has its own, so it steps aside there. */
-@Composable
-fun SidebarButton(model: InboxViewModel) {
-    if (LocalRailed.current) return
-    val c = LocalTheme.current.colors
+/** Lets TalkBack open the sidebar from a page title, since it cannot swipe the page aside. */
+internal fun Modifier.opensSidebar(model: InboxViewModel): Modifier {
     val label = sidebarLabel(model)
-    Box(Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { model.menu.toggleSheet() }
-        .semantics { contentDescription = label }.testTag("sidebar-button"), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(40.dp).background(c.filterBg, CircleShape), contentAlignment = Alignment.Center) { MenuGlyph(model, Lucide.PanelLeft, c.text, 20.dp, 1f) }
-    }
+    return semantics { customActions = listOf(CustomAccessibilityAction(label) { model.menu.toggleSheet(); true }) }
 }
 
 
@@ -196,8 +191,6 @@ fun SidebarButton(model: InboxViewModel) {
 private fun Sidebar(model: InboxViewModel, scroll: LazyListState, modifier: Modifier) {
     Column(modifier.fillMaxHeight().semantics { testTagsAsResourceId = true }.testTag("sidebar")
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Start))) {
-        Text(homeLabel(), style = pageTitleStyle, color = LocalTheme.current.colors.text,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp).semantics { heading() })
         HomeScreen(model, scroll, Modifier.weight(1f))
     }
 }

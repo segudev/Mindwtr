@@ -153,7 +153,7 @@ private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage, r
         val json = item.json
         val followUp = json.optJSONObject("followUp")
         Box(rowMotion()) {
-            TaskRowItem(model, row, details = true, status = if (json.optBoolean("hideStatusBadge")) RowStatus.Hidden else RowStatus.Icon,
+            TaskRowItem(model, row, details = true,
                 star = if (json.optBoolean("showFocusToggle")) RowStar.Shown else RowStar.Hidden, actions = RowActions(
                     status = { status -> menu.act("reviewAction", setTaskStatus(row.id, status, row.taskRevision)) },
                     delete = { menu.act("reviewAction", trashTask(row.id, row.taskRevision)) },
