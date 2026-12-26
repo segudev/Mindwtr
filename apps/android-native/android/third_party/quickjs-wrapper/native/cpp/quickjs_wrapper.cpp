@@ -6,6 +6,8 @@
 #include "quickjs_extend_libraries.h"
 #include <cstring>
 #include <cmath>
+#include <fcntl.h>
+#include <unistd.h>
 
 #define MAX_SAFE_INTEGER (((int64_t)1 << 53) - 1)
 
@@ -376,6 +378,7 @@ QuickJSWrapper::~QuickJSWrapper() {
     JS_FreeValue(context, ownPropertyNames);
     JS_FreeContext(context);
     JS_FreeRuntime(runtime);
+    if (bytecodeFd >= 0) close(bytecodeFd);
 
     jniEnv->DeleteGlobalRef(jniThiz);
     jniEnv->DeleteGlobalRef(objectClass);
@@ -777,7 +780,7 @@ jbyteArray QuickJSWrapper::compile(JNIEnv *env, jstring source, jstring file_nam
     }
 
     size_t bufferLength = 0;
-    auto buffer = JS_WriteObject(context, &bufferLength, compiled, JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_REFERENCE);
+    auto buffer = JS_WriteObject(context, &bufferLength, compiled, JS_WRITE_OBJ_BYTECODE);
 
     auto result = buffer && bufferLength > 0 ? env->NewByteArray(bufferLength) : nullptr;
     if (result) {
@@ -792,7 +795,19 @@ jbyteArray QuickJSWrapper::compile(JNIEnv *env, jstring source, jstring file_nam
     return result;
 }
 
-jobject QuickJSWrapper::execute(JNIEnv *env, jobject thiz, jbyteArray bytecode) {
+static int readBytecode(void *opaque, uint8_t *buf, uint32_t offset, uint32_t len) {
+    const auto wrapper = reinterpret_cast<QuickJSWrapper*>(opaque);
+    while (len > 0) {
+        const auto count = TEMP_FAILURE_RETRY(pread64(wrapper->bytecodeFd, buf, len, wrapper->bytecodeOffset + offset));
+        if (count <= 0) return -1;
+        buf += count;
+        offset += count;
+        len -= count;
+    }
+    return 0;
+}
+
+jobject QuickJSWrapper::execute(JNIEnv *env, jobject thiz, jbyteArray bytecode, int fd, jlong offset) {
     if(bytecode == nullptr) {
         throwJSException(env, "bytecode can not be null");
         return nullptr;
@@ -800,21 +815,27 @@ jobject QuickJSWrapper::execute(JNIEnv *env, jobject thiz, jbyteArray bytecode) 
 
     const auto buffer = env->GetByteArrayElements(bytecode, nullptr);
     const auto bufferLength = env->GetArrayLength(bytecode);
-    const auto flags = JS_READ_OBJ_BYTECODE | JS_READ_OBJ_REFERENCE;
-    auto obj = JS_ReadObject(context, reinterpret_cast<const uint8_t*>(buffer), bufferLength, flags);
-    env->ReleaseByteArrayElements(bytecode, buffer, JNI_ABORT);
+    const auto bytes = reinterpret_cast<const uint8_t*>(buffer);
+    // Our own descriptor: the caller can close its own, and the file can be replaced or deleted.
+    if (fd >= 0 && bytecodeFd < 0) {
+        bytecodeFd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+        bytecodeOffset = offset;
+    }
+    const auto lazy = fd >= 0 && bytecodeFd >= 0;
+    auto obj = lazy ? JS_ReadObjectLazy(context, bytes, bufferLength, readBytecode, this)
+                    : JS_ReadObject(context, bytes, bufferLength, JS_READ_OBJ_BYTECODE);
 
-    if (JS_IsException(obj)) {
+    if (JS_IsException(obj) || JS_ResolveModule(context, obj)) {
+        JS_DetachLazyBuffer(runtime);
+        env->ReleaseByteArrayElements(bytecode, buffer, JNI_ABORT);
         throwJSException(env, context);
         return nullptr;
     }
 
-    if (JS_ResolveModule(context, obj)) {
-        // TODO throwJsExceptionFmt(env, this, "Failed to resolve JS module");
-        return nullptr;
-    }
-
+    // The bundle's own start-up still finds every function in the buffer.
     auto val = JS_EvalFunction(context, obj);
+    JS_DetachLazyBuffer(runtime);
+    env->ReleaseByteArrayElements(bytecode, buffer, JNI_ABORT);
 
     if (!executePendingJobLoop(env, runtime, context)) {
         JS_FreeValue(context, val);

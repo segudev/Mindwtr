@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openScratchSqlite } from './scratch-sqlite';
-import { SqliteAdapter, warmTaskRowEntries } from './sqlite-adapter';
+import { SqliteAdapter } from './sqlite-adapter';
 import type { AppData, Task } from './types';
 
 
@@ -29,7 +29,12 @@ const cold = async (data: AppData) => {
     return { sql, adapter, read };
 };
 const rows = async (sql: ReturnType<typeof openScratchSqlite>) => JSON.stringify(await sql.client.all('SELECT * FROM tasks ORDER BY id'));
-const warmRows = (tasks: readonly Task[]) => { for (let from = 0; from < tasks.length;) from = warmTaskRowEntries(tasks, from, 50); };
+const warmAll = (adapter: SqliteAdapter, tasks: readonly Task[], slice = 50) => {
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    let slices = 1;
+    while (!adapter.warmReadFingerprints(slice, byId)) slices += 1;
+    return slices;
+};
 const stringifiesDuring = async (work: () => Promise<void>) => {
     const spy = vi.spyOn(JSON, 'stringify');
     await work();
@@ -46,7 +51,7 @@ describe('warming the first save\'s task rows', () => {
         const warm = await cold(data);
         try {
             const unwarmed = await stringifiesDuring(() => plain.adapter.saveData(change(plain.read)));
-            warmRows(warm.read.tasks);
+            warmAll(warm.adapter, warm.read.tasks);
             const next = change(warm.read);
             const warmed = await stringifiesDuring(() => warm.adapter.saveData(next));
 
@@ -59,18 +64,13 @@ describe('warming the first save\'s task rows', () => {
     it('rebuilds a task edited after the warm, never serving its old row', async () => {
         const { sql, adapter, read } = await cold(library(40));
         try {
-            warmRows(read.tasks);
+            warmAll(adapter, read.tasks);
             await adapter.saveData({ ...read, tasks: read.tasks.map((task) => task.id === 't7' ? { ...task, title: 'Edited after warm', rev: 2 } : task) });
             expect(await sql.client.all('SELECT title, rev FROM tasks WHERE id = ?', ['t7'])).toEqual([{ title: 'Edited after warm', rev: 2 }]);
         } finally { sql.close(); }
     });
 });
 
-
-const warmAll = (adapter: SqliteAdapter, tasks: readonly Task[]) => {
-    warmRows(tasks);
-    while (!adapter.warmReadFingerprints(50)) {                    }
-};
 
 describe('warming the first save\'s read fingerprints', () => {
     it('leaves the first save almost no fingerprint work, and it writes what an unwarmed save writes', async () => {
@@ -175,13 +175,88 @@ describe('the warmed read fingerprints are used only for the same read with no w
                 projects: read.projects.map((project) => ({ ...project, title: 'Project renamed' })),
                 areas: read.areas.map((area) => ({ ...area, name: 'Area renamed' })) });
             await plain.adapter.saveData(edit(plain.read));
-            for (let from = 0; from < warm.read.tasks.length;) from = warmTaskRowEntries(warm.read.tasks, from, 7);
-            let slices = 0;
-            while (!warm.adapter.warmReadFingerprints(7)) slices += 1;
-            expect(slices).toBeGreaterThanOrEqual(4);
+            expect(warmAll(warm.adapter, warm.read.tasks, 7)).toBeGreaterThanOrEqual(5);
             const warmed = await stringifiesDuring(() => warm.adapter.saveData(edit(warm.read)));
             expect(warmed).toBeLessThan(40);
             expect(await all(warm.sql)).toBe(await all(plain.sql));
         } finally { plain.sql.close(); warm.sql.close(); }
+    });
+});
+
+
+describe('memory the adapter keeps between a read and a save', () => {
+    const keptRows = (adapter: SqliteAdapter) => {
+        const read = (adapter as unknown as { lastReadRows: { tables: Map<string, unknown[]> } | null }).lastReadRows;
+        return [...(read?.tables.values() ?? [])].reduce((count, table) => count + table.length, 0);
+    };
+
+    it('drops the read rows once their fingerprints are warm, and the save still writes only the change', async () => {
+        const { sql, adapter, read } = await cold(library(40));
+        try {
+            expect(keptRows(adapter)).toBe(40);
+            warmAll(adapter, read.tasks, 7);
+            expect(keptRows(adapter)).toBe(0);
+            await adapter.saveData(change(read));
+            expect(adapter.getLastSaveDataStats()).toMatchObject({ incremental: true, writtenRows: 1, removedRows: 0, totalRows: 40 });
+            expect(await sql.client.all('SELECT title FROM tasks WHERE id = ?', ['t5'])).toEqual([{ title: 'Changed' }]);
+        } finally { sql.close(); }
+    });
+
+    const keptTexts = (adapter: SqliteAdapter) => {
+        const saved = (adapter as unknown as { lastSavedFingerprints: { tables: Map<string, Map<string, unknown>> } | null }).lastSavedFingerprints;
+        return [...(saved?.tables.get('tasks')?.values() ?? [])].filter((row) => typeof row === 'string').length;
+    };
+
+    it('compares with the task objects themselves, not with a text of each, one save after the other', async () => {
+        const { sql, adapter, read } = await cold(library(40));
+        try {
+            warmAll(adapter, read.tasks);
+            const first = change(read);
+            await adapter.saveData(first);
+            expect(keptTexts(adapter)).toBe(0);
+            const retitled = { ...first, tasks: first.tasks.map((task) => task.id === 't9' ? { ...task, title: 'Again' } : { ...task }) };
+            await adapter.saveData(retitled);
+            expect(adapter.getLastSaveDataStats()).toMatchObject({ incremental: true, writtenRows: 1, totalRows: 40 });
+            await adapter.saveTask({ ...retitled.tasks[2], title: 'One task' });
+            await adapter.saveData(retitled);
+            expect(adapter.getLastSaveDataStats()).toMatchObject({ incremental: true, writtenRows: 1 });
+            expect(await sql.client.all('SELECT id, title FROM tasks WHERE id IN (?, ?, ?) ORDER BY id', ['t2', 't5', 't9']))
+                .toEqual([{ id: 't2', title: 'Task 2' }, { id: 't5', title: 'Changed' }, { id: 't9', title: 'Again' }]);
+        } finally { sql.close(); }
+    });
+
+    it('writes a task whose loaded form differs from its stored row', async () => {
+        const { sql, adapter, read } = await cold(library(10));
+        try {
+            const loaded = { ...read, tasks: read.tasks.map((task) => task.id === 't4' ? { ...task, title: 'Repaired by the load' } : task) };
+            warmAll(adapter, loaded.tasks);
+            await adapter.saveData(loaded);
+            expect(adapter.getLastSaveDataStats()).toMatchObject({ incremental: true, writtenRows: 1 });
+            expect(await sql.client.all('SELECT title FROM tasks WHERE id = ?', ['t4'])).toEqual([{ title: 'Repaired by the load' }]);
+        } finally { sql.close(); }
+    });
+
+    it('keeps no rows of a read that follows a save', async () => {
+        const { sql, adapter, read } = await cold(library(40));
+        try {
+            await adapter.saveData(change(read));
+            const again = await adapter.getData();
+            expect(keptRows(adapter)).toBe(0);
+            await adapter.saveData({ ...again, tasks: again.tasks.map((task) => task.id === 't6' ? { ...task, title: 'Second' } : task) });
+            expect(adapter.getLastSaveDataStats()).toMatchObject({ incremental: true, writtenRows: 1 });
+        } finally { sql.close(); }
+    });
+
+    it('writes a warmed task whose stored row differs from the row its text gives back', async () => {
+        const data = library(3);
+        data.tasks[1] = { ...data.tasks[1], title: 'Accents \u00e9 "quotes" \u2028 \ud83d\ude80', description: 'line\nbreak\t\\', tags: ['#b"c'], order: 1.5, isFocusedToday: true };
+        const { sql, adapter, read } = await cold(data);
+        const expected = await rows(sql);
+        try {
+            warmAll(adapter, read.tasks);
+            await sql.client.run('DELETE FROM tasks');
+            await new SqliteAdapter(sql.client).saveData(read);
+            expect(await rows(sql)).toBe(expected);
+        } finally { sql.close(); }
     });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toStringArray } from './entity-sync-schema';
+import { toStringArray, sharedText } from './entity-sync-schema';
 
 describe('toStringArray', () => {
     it('returns a new array with the same strings', () => {
@@ -22,5 +22,15 @@ describe('toStringArray', () => {
         expect(toStringArray('a')).toEqual([]);
         expect(toStringArray({ 0: 'a', length: 1 })).toEqual([]);
         expect(toStringArray(null)).toEqual([]);
+    });
+});
+
+describe('sharedText', () => {
+    it('returns the same value, whatever its type and however many texts it has seen', () => {
+        for (let index = 0; index < 10_000; index += 1) expect(sharedText(`project-${index % 5000}`)).toBe(`project-${index % 5000}`);
+        expect(sharedText('')).toBe('');
+        expect(sharedText(undefined)).toBeUndefined();
+        expect(sharedText(null)).toBeNull();
+        expect(sharedText(3)).toBe(3);
     });
 });

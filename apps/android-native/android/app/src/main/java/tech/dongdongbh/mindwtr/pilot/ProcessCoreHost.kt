@@ -24,6 +24,7 @@ import tech.dongdongbh.mindwtr.pilot.core.HostWidgets
 import tech.dongdongbh.mindwtr.pilot.core.RnKeyValue
 import tech.dongdongbh.mindwtr.pilot.core.traced
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
@@ -35,6 +36,9 @@ import java.util.concurrent.atomic.AtomicReference
 
 
 private const val WIDGET_FALLBACK_MS = 3_000L
+
+/** Long enough after leaving the app for the widget publication and the sync it starts. */
+private const val MEMORY_RELEASE_MS = 8_000L
 
 internal object ProcessCoreHost {
     private var boot: FutureTask<CoreHost>? = null
@@ -127,10 +131,17 @@ internal object ProcessCoreHost {
     }
 
 
+    // openFd() only works on an uncompressed asset (androidResources.noCompress). Without it, all functions load at once.
+    private fun readShippedBytecode(app: Application, hash: String): BytecodeCache.Read {
+        val asset = try { app.assets.openFd("core-host.qjsc") } catch (compressed: FileNotFoundException) { null }
+        return if (asset != null) BytecodeCache.readShipped(BuildConfig.QUICKJS_ENGINE, hash, asset)
+            else BytecodeCache.readShipped(BuildConfig.QUICKJS_ENGINE, hash) { app.assets.open("core-host.qjsc") }
+    }
+
     private fun coreBundle(app: Application): CoreBundle {
         val hash = runCatching { app.assets.open("core-host.js").use(BytecodeCache::bundleKey) }.getOrDefault("")
         val cache = BytecodeCache(File(app.codeCacheDir, "core-host.qjsc"), BuildConfig.QUICKJS_ENGINE)
-        val shipped = { traced("boot:shippedBytecode") { BytecodeCache.readShipped(BuildConfig.QUICKJS_ENGINE, hash) { app.assets.open("core-host.qjsc") } } }
+        val shipped = { traced("boot:shippedBytecode") { readShippedBytecode(app, hash) } }
         return CoreBundle(hash, cache, shipped) { traced("boot:bundleRead") { app.assets.open("core-host.js").use { it.readBytes() } } }
     }
 
@@ -144,7 +155,13 @@ internal object ProcessCoreHost {
 
         if (runtime != null && saveWarmStarted.compareAndSet(false, true)) Thread({
             runCatching { runtime.warmFirstSave() }.onFailure { Log.w(CoreHost.TAG, "Native Android save warm failed ${failureForLog(it)}") }
+            releaseMemory(runtime)
         }, "mindwtr-save-warm").also { it.priority = Thread.MIN_PRIORITY }.start()
+    }
+
+
+    private fun releaseMemory(runtime: CoreHost) {
+        runCatching { runtime.releaseMemory() }.onFailure { Log.w(CoreHost.TAG, "Native Android memory release failed ${failureForLog(it)}") }
     }
 
 
@@ -382,6 +399,7 @@ internal object ProcessCoreHost {
 
 
                 refreshWidgets(runtime, leave = !deferredWidgets.leave())
+                widgetThread.schedule({ if (!appActive) releaseMemory(runtime) }, MEMORY_RELEASE_MS, TimeUnit.MILLISECONDS)
             }
         }
         val runtime = syncHost ?: return

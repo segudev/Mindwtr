@@ -9,7 +9,7 @@ This folder builds the app's JavaScript engine from source. It replaces the Mave
 | `native/cpp`, `wrapper-java`, `wrapper-android` | https://github.com/HarlonWang/quickjs-wrapper | tag `3.2.0`, commit `05691fb512a3f9cc7fb4d57d3a47e6d43ddf89ff` | Apache-2.0 (`LICENSE`) |
 | `quickjs` | https://github.com/bellard/quickjs | commit `3d5e064e9dd67c70f7962836505a7fa067bf0a4e` ("new release", 2026-06-04), `VERSION` 2026-06-04 | MIT (`quickjs/LICENSE`) |
 
-- `quickjs` holds only the files the library needs: `cutils`, `dtoa`, `libregexp`, `libunicode`, `list.h`, `quickjs*`, plus `LICENSE`, `VERSION` and `Changelog`. The files are unchanged.
+- `quickjs` holds only the files the library needs: `cutils`, `dtoa`, `libregexp`, `libunicode`, `list.h`, `quickjs*`, plus `LICENSE`, `VERSION` and `Changelog`. `quickjs.c` and `quickjs.h` have local patches 7 and 8. The other files are unchanged.
 - From the wrapper, this folder holds the JNI sources, the Java API (`com.whl.quickjs.wrapper`, `com.whl.quickjs.android.QuickJSLoader`) and `consumer-rules.pro`. The wrapper's test assets and sample app are left out.
 - Wrapper 3.2.3 (the latest tag) differs from 3.2.0 in one line of library source: it turns a Java `null` into JS `null` instead of `undefined`. That would change what every bridge callback returns to the bundle. So this folder keeps 3.2.0.
 
@@ -20,6 +20,15 @@ This folder builds the app's JavaScript engine from source. It replaces the Mave
 3. `native/cpp/quickjs_context_jni.cpp` (`createRuntime`): added `JS_SetStripInfo(rt, JS_STRIP_SOURCE)`. Bytecode then keeps no function source text, as the old engine's bytecode did. Without it, the bytecode cache grows from 8 MB to 32 MB. Line numbers stay in error stacks.
 4. `native/cpp/quickjs_wrapper.cpp` (`toJavaObject`): `JS_TAG_SHORT_BIG_INT` takes the `JS_TAG_BIG_INT` branch. The new engine stores small BigInts under the new tag. Without the patch, they reach Java as `null`.
 5. `native/cpp/quickjs_wrapper.cpp` (`toJavaObject`): `JS_TAG_STRING_ROPE` takes the `JS_TAG_STRING` branch (`JS_ToCString` reads both). The new engine keeps long joined strings as ropes. Without the patch, a large reply (a 5,000-task boot) reaches Kotlin as `null` and the app stops at `NOT_READY`.
+6. `native/cpp/quickjs_context_jni.cpp` and `QuickJSContext.java`: added `purgeAllocator()`. It gives the free pages of the native allocator back to the system.
+7. Function bodies load at their first call. Most of the bundle's functions never run in a session, and their bytecode was the largest part of the engine's memory.
+   - `quickjs/quickjs.c`, `quickjs.h`: the bytecode has the size of each function body in front of it. `JS_ReadObjectLazy` skips the bodies and `js_load_lazy_function` reads one when it is needed. `JS_DetachLazyBuffer` ends the use of the start-up buffer; later reads go through a callback.
+   - The format is not the upstream one, so `BC_VERSION` is 105 (upstream: 5). Bytecode is written without `JS_WRITE_OBJ_REFERENCE`, because a body must be readable on its own.
+   - `native/cpp/quickjs_wrapper.*`, `QuickJSContext.java`: `execute(code, fd, offset)` takes an open file that holds the same bytes. The engine keeps its own copy of the descriptor. Nobody may write into that file; replacing or deleting it is safe.
+   - The app's `core-host.qjsc` must stay uncompressed in the APK (`androidResources.noCompress`). If it is compressed, every function loads at start-up, as before.
+8. `quickjs/quickjs.c` (`__js_realloc`): a block that shrinks to a smaller size class moves there. Upstream leaves it in the large block, so a short string built in a large buffer kept that buffer.
+
+When you vendor a new QuickJS, apply patches 7 and 8 again, or drop patch 7 as a whole: restore `JS_ReadObject` in `execute`, and the app works with more memory.
 
 ## Build settings (in `CMakeLists.txt` and `build.gradle.kts`)
 

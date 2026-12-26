@@ -1,3 +1,4 @@
+#include <dlfcn.h>
 #include <jni.h>
 #include <string>
 #include "quickjs_wrapper.h"
@@ -145,9 +146,9 @@ Java_com_whl_quickjs_wrapper_QuickJSContext_compile(JNIEnv *env, jobject thiz, j
 }extern "C"
 JNIEXPORT jobject JNICALL
 Java_com_whl_quickjs_wrapper_QuickJSContext_execute(JNIEnv *env, jobject thiz, jlong context,
-                                                    jbyteArray bytecode) {
+                                                    jbyteArray bytecode, jint fd, jlong offset) {
     auto wrapper = reinterpret_cast<QuickJSWrapper*>(context);
-    return wrapper->execute(env, thiz, bytecode);
+    return wrapper->execute(env, thiz, bytecode, fd, offset);
 }extern "C"
 JNIEXPORT jobject JNICALL
 Java_com_whl_quickjs_wrapper_QuickJSContext_evaluateModule(JNIEnv *env, jobject thiz, jlong context,
@@ -195,6 +196,15 @@ JNIEXPORT void JNICALL
 Java_com_whl_quickjs_wrapper_QuickJSContext_runGC(JNIEnv *env, jclass thiz, jlong runtime) {
     auto *rt = reinterpret_cast<JSRuntime*>(runtime);
     JS_RunGC(rt);
+}
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_whl_quickjs_wrapper_QuickJSContext_purgeAllocator(JNIEnv *env, jclass clazz) {
+    // mallopt exists from API 26. M_PURGE_ALL (-104) is from API 34, M_PURGE (-101) from API 28.
+    // An unknown option returns 0 and does nothing.
+    using Mallopt = int (*)(int, int);
+    static const auto purge = reinterpret_cast<Mallopt>(dlsym(RTLD_DEFAULT, "mallopt"));
+    if (purge != nullptr && purge(-104, 0) == 0) purge(-101, 0);
 }
 extern "C"
 JNIEXPORT jlong JNICALL

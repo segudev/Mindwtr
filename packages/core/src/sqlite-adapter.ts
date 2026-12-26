@@ -229,36 +229,43 @@ WHERE people.rev IS NULL OR people.rev <= excluded.rev`;
 
 export { taskToSqliteRow };
 
-type TaskRowEntry = { row: unknown[]; fingerprint: string };
+type SaveRowEntry = { id: string; rev: unknown; updatedAt: unknown; row?: unknown[]; fingerprint?: string; task?: Task };
+/** What a row last held: its text, or the task object that gives this text. The store keeps the object anyway, so it costs no second copy. */
+type SavedRow = string | Task;
+type SavedRows = { tables: Map<string, Map<string, SavedRow>>; settingsJson: string | null };
+
+const saveRowEntry = (columns: readonly string[], row: unknown[], fingerprint?: string): SaveRowEntry => ({
+    id: String(row[0]), rev: row[columns.indexOf('rev')], updatedAt: row[columns.indexOf('updatedAt')], row, fingerprint,
+});
+const saveEntryRow = (entry: SaveRowEntry): unknown[] => (entry.row ??= taskToSqliteRow(entry.task!));
+const saveEntryFingerprint = (entry: SaveRowEntry): string => (entry.fingerprint ??= JSON.stringify(saveEntryRow(entry)));
+const savedRowText = (saved: SavedRow): string => (typeof saved === 'string' ? saved : JSON.stringify(taskToSqliteRow(saved)));
 const SAVED_FILTER_UPSERT_COLUMNS = ['id', 'name', 'icon', 'view', 'criteria', 'sortBy', 'sortOrder', 'groupBy', 'createdAt', 'updatedAt', 'deletedAt'];
-const taskRowEntryCache = new WeakMap<Task, TaskRowEntry>();
-const getTaskRowEntry = (task: Task): TaskRowEntry => {
-    if (hasRawReadRow(task)) return rawReadRow(task, taskToSqliteRow(task));
-    const cached = taskRowEntryCache.get(task);
-    if (cached) return cached;
-    const row = taskToSqliteRow(task);
-    const entry: TaskRowEntry = { row, fingerprint: JSON.stringify(row) };
-    taskRowEntryCache.set(task, entry);
+/** Tasks are never edited in place, except by a raw reader, whose tasks go by their text. */
+const taskRowEntry = (task: Task, saved?: SavedRow): SaveRowEntry => {
+    if (hasRawReadRow(task)) {
+        const raw = rawReadRow(task, taskToSqliteRow(task));
+        return saveRowEntry(TASK_UPSERT_COLUMNS, raw.row, raw.fingerprint);
+    }
+    const entry: SaveRowEntry = { id: String(task.id), rev: task.rev ?? null, updatedAt: task.updatedAt, task };
+    if (saved !== task) saveEntryFingerprint(entry);
     return entry;
 };
 
-export const warmTaskRowEntries = (tasks: readonly Task[], from: number, count: number): number => {
-    const end = Math.min(tasks.length, Math.max(0, from) + Math.max(0, count));
-    for (let index = Math.max(0, from); index < end; index += 1) getTaskRowEntry(tasks[index]);
-    return end;
-};
+type SqliteSaveRows = Record<'areas' | 'projects' | 'people' | 'sections' | 'tasks', SaveRowEntry[]>;
 
-type SqliteSaveRows = Record<'areas' | 'projects' | 'people' | 'sections' | 'tasks', { rows: unknown[][]; fingerprints: string[] }>;
-
-function* saveRowsPass(data: AppData, nowIso: string): CooperativePass<SqliteSaveRows> {
-    const split = (entries: TaskRowEntry[]) => ({ rows: entries.map((entry) => entry.row), fingerprints: entries.map((entry) => entry.fingerprint) });
+function* saveRowsPass(data: AppData, nowIso: string, savedTasks?: ReadonlyMap<string, SavedRow>): CooperativePass<SqliteSaveRows> {
+    const entryOf = (columns: readonly string[], entity: object, projection: unknown[]): SaveRowEntry => {
+        const read = rawReadRow(entity, projection);
+        return saveRowEntry(columns, read.row, read.fingerprint);
+    };
     const people = Array.isArray(data.people) ? data.people : [];
     return {
-        areas: split(yield* mapPass(data.areas, (area) => rawReadRow(area, areaToSqliteRow(area, nowIso)))),
-        projects: split(yield* mapPass(data.projects, (project) => rawReadRow(project, projectToSqliteRow(project)))),
-        people: split(yield* mapPass(people, (person) => rawReadRow(person, personToSqliteRow(person, nowIso)))),
-        sections: split(yield* mapPass(data.sections, (section) => rawReadRow(section, sectionToSqliteRow(section)))),
-        tasks: split(yield* mapPass(data.tasks, getTaskRowEntry)),
+        areas: yield* mapPass(data.areas, (area) => entryOf(AREA_UPSERT_COLUMNS, area, areaToSqliteRow(area, nowIso))),
+        projects: yield* mapPass(data.projects, (project) => entryOf(PROJECT_UPSERT_COLUMNS, project, projectToSqliteRow(project))),
+        people: yield* mapPass(people, (person) => entryOf(PERSON_UPSERT_COLUMNS, person, personToSqliteRow(person, nowIso))),
+        sections: yield* mapPass(data.sections, (section) => entryOf(SECTION_UPSERT_COLUMNS, section, sectionToSqliteRow(section))),
+        tasks: yield* mapPass(data.tasks, (task) => taskRowEntry(task, savedTasks?.get(task.id))),
     };
 }
 
@@ -332,8 +339,8 @@ const createTempIdTableName = (table: SqliteEntityTable): string => {
 export function mapSqliteTaskRow(row: Record<string, unknown>): Task {
     const task = taskFromSqliteRow(row);
     task.status = normalizeTaskStatus(row.status);
-    task.recurrence = normalizeRecurrenceForLoad(task.recurrence);
-    task.relativeStartOffset = normalizeRelativeStartOffset(task.relativeStartOffset);
+    if (task.recurrence) task.recurrence = normalizeRecurrenceForLoad(task.recurrence);
+    if (task.relativeStartOffset) task.relativeStartOffset = normalizeRelativeStartOffset(task.relativeStartOffset);
     return task;
 }
 
@@ -416,7 +423,7 @@ export class SqliteAdapter {
     private rejectConcurrentWrites: boolean;
     private schemaReadyPromise: Promise<void> | null = null;
 
-    private lastSavedFingerprints: { tables: Map<string, Map<string, string>>; settingsJson: string | null } | null = null;
+    private lastSavedFingerprints: SavedRows | null = null;
 
     private lastKnownRowVersions: Map<SqliteEntityTable, Map<string, SqliteKnownRowVersion>> | null = null;
 
@@ -427,11 +434,11 @@ export class SqliteAdapter {
 
     private lastReadRows: { tables: Map<string, Record<string, unknown>[]>; settingsJson: string | null; writesStarted: number } | null = null;
 
-    private warmedRead: { read: NonNullable<SqliteAdapter['lastReadRows']>; tables: Map<string, Map<string, string>>; table: number; row: number; done: boolean } | null = null;
+    private warmedRead: { read: NonNullable<SqliteAdapter['lastReadRows']>; tables: SavedRows['tables']; table: number; row: number; done: boolean } | null = null;
 
     private generation = 0;
 
-    private rowBaseline: { epoch: number; generation: number; changes: number; rows: [Record<string, unknown>[][], Record<string, unknown> | undefined, Record<string, unknown>[]] } | null = null;
+    private rowBaseline: { epoch: number; generation: number; changes: number; ids: Record<SqliteTombstoneTable, string[]>; settingsRow: Record<string, unknown> | undefined; savedFilterRows: Record<string, unknown>[] } | null = null;
     private readonly readTokens = new WeakMap<object, SqliteReadToken>();
 
     private readonly preparedSaveRows = new WeakMap<AppData, { generation: number; rows: SqliteSaveRows }>();
@@ -515,7 +522,7 @@ export class SqliteAdapter {
 
     *prepareSaveRows(data: AppData): CooperativePass<void> {
         const generation = this.generation;
-        const rows = yield* saveRowsPass(data, new Date().toISOString());
+        const rows = yield* saveRowsPass(data, new Date().toISOString(), this.lastSavedFingerprints?.tables.get('tasks'));
         this.preparedSaveRows.set(data, { generation, rows });
     }
 
@@ -1201,10 +1208,7 @@ export class SqliteAdapter {
 
         const tasks: Task[] = traceSection('sqlite:decodeTasks', () => tasksRows.map((row) => {
             if (!options?.rawTasks) return this.mapTaskRow(row);
-            const task = taskFromSqliteRow(row);
-
-            if (row.recurrence === null) task.recurrence = undefined;
-            return task;
+            return taskFromSqliteRow(row);
         }));
         const projects: Project[] = projectsRows.map((row) => projectFromSqliteRow(row));
         const sections: Section[] = sectionsRows.map((row) => sectionFromSqliteRow(row));
@@ -1233,7 +1237,9 @@ export class SqliteAdapter {
             if (this.generation !== generation) throw new Error('SQLite write generation moved inside a read');
             this.lastObservedExternalChangeEpoch = epoch;
         }
-        this.lastReadRows = lastReadRows;
+        // A save compares with what it last wrote; only without that does it need the rows this read returned.
+        this.lastReadRows = this.lastSavedFingerprints ? null : lastReadRows;
+        this.warmedRead = null;
 
         this.lastKnownRowVersions = new Map<SqliteEntityTable, Map<string, SqliteKnownRowVersion>>([
             ['tasks', this.knownRowVersionsFromRows(tasksRows)],
@@ -1288,28 +1294,32 @@ export class SqliteAdapter {
 
         const reused = this.rowBaseline;
         const reuse = reused !== null && reused.epoch === accepted && reused.generation === this.generation && changes === reused.changes;
-        const read = reuse ? reused.rows : await Promise.all([
+        const read = reuse ? null : await Promise.all([
             Promise.all(SQLITE_ENTITY_TABLES.map((table) => this.client.all<Record<string, unknown>>(
                 `SELECT rowid AS _rowid, id, rev, updatedAt FROM ${table}`,
             ))),
             this.client.get<Record<string, unknown>>('SELECT data FROM settings WHERE id = 1'),
             this.client.all<Record<string, unknown>>('SELECT rowid as _rowid, * FROM saved_filters ORDER BY createdAt, name'),
         ]);
-        if (!reuse && await this.readExternalChangeEpoch() !== accepted) return null;
-        const [entityRows, settingsRow, savedFilterRows] = read;
+        if (read && await this.readExternalChangeEpoch() !== accepted) return null;
+        const { ids, settingsRow, savedFilterRows } = read ? {
+            ids: Object.fromEntries(SQLITE_ENTITY_TABLES.map((table, index) => [table, read[0][index].map((row) => String(row.id))])) as Record<SqliteTombstoneTable, string[]>,
+            settingsRow: read[1],
+            savedFilterRows: read[2],
+        } : reused!;
         const light = {
-            ids: Object.fromEntries(SQLITE_ENTITY_TABLES.map((table, index) => [table, entityRows[index].map((row) => String(row.id))])) as Record<SqliteTombstoneTable, string[]>,
+            ids: Object.fromEntries(SQLITE_ENTITY_TABLES.map((table) => [table, [...ids[table]]])) as Record<SqliteTombstoneTable, string[]>,
             settings: this.mapSettings(settingsRow, savedFilterRows),
         };
         await this.afterReadNow((table) => light.ids[table].length, light.settings);
 
         if (this.afterReadNow !== SqliteAdapter.prototype.afterReadNow && await this.readExternalChangeEpoch() !== accepted) return null;
-        if (reuse) return light;
+        if (!read) return light;
         this.lastKnownRowVersions = new Map<SqliteEntityTable, Map<string, SqliteKnownRowVersion>>([
-            ...SQLITE_ENTITY_TABLES.map((table, index) => [table, this.knownRowVersionsFromRows(entityRows[index])] as const),
+            ...SQLITE_ENTITY_TABLES.map((table, index) => [table, this.knownRowVersionsFromRows(read[0][index])] as const),
             ['saved_filters', this.knownRowVersionsFromRows(savedFilterRows)],
         ]);
-        this.rowBaseline = { epoch: accepted, generation: this.generation, changes, rows: read };
+        this.rowBaseline = { epoch: accepted, generation: this.generation, changes, ids, settingsRow, savedFilterRows };
         return light;
     }
 
@@ -1399,14 +1409,14 @@ export class SqliteAdapter {
         return buildSqliteSaveFailureContext(data, step);
     }
 
-    private fingerprintsFromLastRead(): { tables: Map<string, Map<string, string>>; settingsJson: string | null } | null {
+    private fingerprintsFromLastRead(): SavedRows | null {
         const read = this.lastReadRows;
         this.lastReadRows = null;
         const warmed = this.warmedRead;
         this.warmedRead = null;
         if (!read || read.writesStarted !== this.writesStarted) return null;
         if (warmed?.read === read && warmed.done) return { tables: warmed.tables, settingsJson: read.settingsJson };
-        const tables = new Map<string, Map<string, string>>();
+        const tables: SavedRows['tables'] = new Map();
         for (const [table, rows] of read.tables) {
             const columns = READ_ROW_COLUMNS[table];
             tables.set(table, new Map(rows.map((row) => [String(row.id), readRowFingerprint(columns, row)])));
@@ -1414,7 +1424,11 @@ export class SqliteAdapter {
         return { tables, settingsJson: read.settingsJson };
     }
 
-    warmReadFingerprints(count: number): boolean {
+    /**
+     * Prepares, a slice at a time, what the first save compares with. A task of `tasksById` that gives the row just read
+     * stands for that row, so neither the row nor its text stays in memory.
+     */
+    warmReadFingerprints(count: number, tasksById?: ReadonlyMap<string, Task>): boolean {
         const read = this.lastReadRows;
 
         if (!read || read.writesStarted !== this.writesStarted || this.lastSavedFingerprints) { this.warmedRead = null; return true; }
@@ -1429,12 +1443,18 @@ export class SqliteAdapter {
             let fingerprints = warm.tables.get(table);
             if (!fingerprints) warm.tables.set(table, fingerprints = new Map());
             const end = Math.min(rows.length, warm.row + left);
-            for (let index = warm.row; index < end; index += 1) fingerprints.set(String(rows[index].id), readRowFingerprint(columns, rows[index]));
+            for (let index = warm.row; index < end; index += 1) {
+                const id = String(rows[index].id);
+                const text = readRowFingerprint(columns, rows[index]);
+                const task = table === 'tasks' ? tasksById?.get(id) : undefined;
+                fingerprints.set(id, task && !hasRawReadRow(task) && savedRowText(task) === text ? task : text);
+            }
             left -= end - warm.row;
             warm.row = end;
             if (warm.row >= rows.length) { warm.table += 1; warm.row = 0; }
         }
         warm.done = warm.table >= entries.length;
+        if (warm.done) read.tables = new Map();
         return warm.done;
     }
 
@@ -1445,16 +1465,18 @@ export class SqliteAdapter {
     private async saveTaskNow(task: Task): Promise<void> {
         await this.ensureSchemaNow();
         this.writesStarted += 1;
+        this.lastReadRows = null;
+        this.warmedRead = null;
         await this.client.run('BEGIN IMMEDIATE');
         this.noteWrite();
         try {
             await this.assertObservedSnapshotUnchanged();
             const columnList = TASK_UPSERT_COLUMNS.join(', ');
             const placeholders = TASK_UPSERT_COLUMNS.map(() => '?').join(', ');
-            const entry = getTaskRowEntry(task);
+            const entry = taskRowEntry(task);
             await this.client.run(
                 `INSERT INTO tasks (${columnList}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET ${TASK_UPSERT_UPDATE_CLAUSE}`,
-                entry.row
+                saveEntryRow(entry)
             );
             const savedRow = await this.client.get<Record<string, unknown>>(
                 'SELECT rowid as _rowid, * FROM tasks WHERE id = ?',
@@ -1462,7 +1484,7 @@ export class SqliteAdapter {
             );
             await this.beforeCommit({ task });
             await this.client.run('COMMIT');
-            this.lastSavedFingerprints?.tables.get('tasks')?.set(String(entry.row[0]), entry.fingerprint);
+            this.lastSavedFingerprints?.tables.get('tasks')?.set(entry.id, entry.task ?? saveEntryFingerprint(entry));
             const knownTables = new Map(this.lastKnownRowVersions ?? []);
             const knownTasks = new Map(knownTables.get('tasks') ?? []);
             if (savedRow) {
@@ -1508,7 +1530,7 @@ export class SqliteAdapter {
             + (data.areas?.length ?? 0)
             + (data.people?.length ?? 0);
 
-        let previousSave = null as { tables: Map<string, Map<string, string>>; settingsJson: string | null } | null;
+        let previousSave = null as SavedRows | null;
 
         const claimBaselines = () => {
             previousSave = this.lastSavedFingerprints ?? this.fingerprintsFromLastRead();
@@ -1516,7 +1538,7 @@ export class SqliteAdapter {
             this.lastSavedFingerprints = null;
         };
         const previousKnownRows = this.lastKnownRowVersions;
-        const nextSave: { tables: Map<string, Map<string, string>>; settingsJson: string | null } = {
+        const nextSave: SavedRows = {
             tables: new Map(),
             settingsJson: null,
         };
@@ -1598,49 +1620,44 @@ export class SqliteAdapter {
             const upsertBatch = async (
                 table: SqliteEntityTable,
                 columns: string[],
-                rows: unknown[][],
+                entries: SaveRowEntry[],
                 updateClause: string,
                 chunkSize = 200,
-                precomputedFingerprints?: string[],
-                versionColumns?: { rev?: number; updatedAt: number },
             ) => {
                 const previousRows = previousSave?.tables.get(table);
                 const previousVersions = previousKnownRows?.get(table);
-                const fingerprints = new Map<string, string>();
+                const savedRows = new Map<string, SavedRow>();
                 const knownVersions = new Map<string, SqliteKnownRowVersion>();
                 const changedRows: unknown[][] = [];
                 const changedSamples: Array<{ row: unknown[]; previous: string }> = [];
-                for (let i = 0; i < rows.length; i += 1) {
-                    const row = rows[i];
-                    const id = String(row[0]);
-                    const fingerprint = precomputedFingerprints?.[i] ?? JSON.stringify(row);
-                    fingerprints.set(id, fingerprint);
-                    if (versionColumns) {
-                        const rawRev = versionColumns.rev === undefined ? null : row[versionColumns.rev];
-                        const parsedRev = rawRev === null || rawRev === undefined ? null : Number(rawRev);
-                        const rawUpdatedAt = row[versionColumns.updatedAt];
-                        knownVersions.set(id, {
-                            rowId: previousVersions?.get(id)?.rowId ?? null,
-                            rev: parsedRev !== null && Number.isFinite(parsedRev) ? parsedRev : null,
-                            updatedAt: typeof rawUpdatedAt === 'string' ? rawUpdatedAt : null,
-                        });
-                    }
-                    const previousFingerprint = previousRows?.get(id);
-                    if (previousFingerprint !== fingerprint) {
+                for (const entry of entries) {
+                    const { id, task, rev: rawRev, updatedAt: rawUpdatedAt } = entry;
+                    savedRows.set(id, task ?? saveEntryFingerprint(entry));
+                    const parsedRev = rawRev === null || rawRev === undefined ? null : Number(rawRev);
+                    knownVersions.set(id, {
+                        rowId: previousVersions?.get(id)?.rowId ?? null,
+                        rev: parsedRev !== null && Number.isFinite(parsedRev) ? parsedRev : null,
+                        updatedAt: typeof rawUpdatedAt === 'string' ? rawUpdatedAt : null,
+                    });
+                    const previous = previousRows?.get(id);
+                    if (previous !== undefined && previous === task) continue;
+                    const previousFingerprint = previous === undefined ? undefined : savedRowText(previous);
+                    if (previousFingerprint !== saveEntryFingerprint(entry)) {
+                        const row = saveEntryRow(entry);
                         changedRows.push(row);
                         if (previousFingerprint !== undefined && changedSamples.length < REWRITE_DIAGNOSTIC_SAMPLE) {
                             changedSamples.push({ row, previous: previousFingerprint });
                         }
                     }
                 }
-                nextSave.tables.set(table, fingerprints);
+                nextSave.tables.set(table, savedRows);
                 nextKnownRows.set(table, knownVersions);
-                stats.totalRows += rows.length;
+                stats.totalRows += entries.length;
                 stats.writtenRows += changedRows.length;
 
                 if (
                     changedRows.length >= REWRITE_DIAGNOSTIC_MIN_ROWS
-                    && changedRows.length >= rows.length * REWRITE_DIAGNOSTIC_MIN_SHARE
+                    && changedRows.length >= entries.length * REWRITE_DIAGNOSTIC_MIN_SHARE
                     && changedSamples.length > 0
                 ) {
                     const changedColumns = new Set<string>();
@@ -1659,7 +1676,7 @@ export class SqliteAdapter {
                     const diagnostic: SqliteRewriteDiagnostic = {
                         table,
                         changedRows: changedRows.length,
-                        tableRows: rows.length,
+                        tableRows: entries.length,
                         changedColumns: [...changedColumns].sort(),
                         sampleSize: changedSamples.length,
                         ...(purgedIndex >= 0
@@ -1756,33 +1773,21 @@ export class SqliteAdapter {
             };
 
             saveStep = 'rows';
-            const saveRows = preparedRows ?? runToEnd(saveRowsPass(data, nowIso));
+            const saveRows = preparedRows ?? runToEnd(saveRowsPass(data, nowIso, previousSave?.tables.get('tasks')));
             saveStep = 'areas';
             await upsertBatch(
                 'areas',
                 [...AREA_UPSERT_COLUMNS],
-                saveRows.areas.rows,
+                saveRows.areas,
                 AREA_UPSERT_UPDATE_CLAUSE,
-                200,
-                saveRows.areas.fingerprints,
-                {
-                    rev: AREA_UPSERT_COLUMNS.indexOf('rev'),
-                    updatedAt: AREA_UPSERT_COLUMNS.indexOf('updatedAt'),
-                },
             );
 
             saveStep = 'projects';
             await upsertBatch(
                 'projects',
                 [...PROJECT_UPSERT_COLUMNS],
-                saveRows.projects.rows,
+                saveRows.projects,
                 PROJECT_UPSERT_UPDATE_CLAUSE,
-                200,
-                saveRows.projects.fingerprints,
-                {
-                    rev: PROJECT_UPSERT_COLUMNS.indexOf('rev'),
-                    updatedAt: PROJECT_UPSERT_COLUMNS.indexOf('updatedAt'),
-                },
             );
 
             const people = Array.isArray(data.people) ? data.people : [];
@@ -1790,42 +1795,24 @@ export class SqliteAdapter {
             await upsertBatch(
                 'people',
                 [...PERSON_UPSERT_COLUMNS],
-                saveRows.people.rows,
+                saveRows.people,
                 PERSON_UPSERT_UPDATE_CLAUSE,
-                200,
-                saveRows.people.fingerprints,
-                {
-                    rev: PERSON_UPSERT_COLUMNS.indexOf('rev'),
-                    updatedAt: PERSON_UPSERT_COLUMNS.indexOf('updatedAt'),
-                },
             );
 
             saveStep = 'sections';
             await upsertBatch(
                 'sections',
                 [...SECTION_UPSERT_COLUMNS],
-                saveRows.sections.rows,
+                saveRows.sections,
                 SECTION_UPSERT_UPDATE_CLAUSE,
-                200,
-                saveRows.sections.fingerprints,
-                {
-                    rev: SECTION_UPSERT_COLUMNS.indexOf('rev'),
-                    updatedAt: SECTION_UPSERT_COLUMNS.indexOf('updatedAt'),
-                },
             );
 
             saveStep = 'tasks';
             await upsertBatch(
                 'tasks',
                 [...TASK_UPSERT_COLUMNS],
-                saveRows.tasks.rows,
+                saveRows.tasks,
                 TASK_UPSERT_UPDATE_CLAUSE,
-                200,
-                saveRows.tasks.fingerprints,
-                {
-                    rev: TASK_UPSERT_COLUMNS.indexOf('rev'),
-                    updatedAt: TASK_UPSERT_COLUMNS.indexOf('updatedAt'),
-                },
             );
 
             saveStep = 'sync-task-ids';
@@ -1859,7 +1846,7 @@ export class SqliteAdapter {
             await upsertBatch(
                 'saved_filters',
                 SAVED_FILTER_UPSERT_COLUMNS,
-                savedFilters.map((filter) => rawReadRow(suppliedFilters.get(filter.id) ?? filter, savedFilterSqliteRow(filter)).row),
+                savedFilters.map((filter) => saveRowEntry(SAVED_FILTER_UPSERT_COLUMNS, rawReadRow(suppliedFilters.get(filter.id) ?? filter, savedFilterSqliteRow(filter)).row)),
                 `name=excluded.name,
                  icon=excluded.icon,
                  view=excluded.view,
@@ -1870,9 +1857,6 @@ export class SqliteAdapter {
                  createdAt=excluded.createdAt,
                  updatedAt=excluded.updatedAt,
                  deletedAt=excluded.deletedAt`,
-                200,
-                undefined,
-                { updatedAt: 9 },
             );
             saveStep = 'sync-saved-filter-ids';
 

@@ -994,6 +994,11 @@ uint8_t *JS_WriteObject2(JSContext *ctx, size_t *psize, JSValueConst obj,
 #define JS_READ_OBJ_REFERENCE (1 << 3) /* allow object references */
 JSValue JS_ReadObject(JSContext *ctx, const uint8_t *buf, size_t buf_len,
                       int flags);
+/* fills 'buf' with 'len' bytes at 'offset' of the bytecode, returns 0 if OK */
+typedef int JSLazyReadFunc(void *opaque, uint8_t *buf, uint32_t offset, uint32_t len);
+JSValue JS_ReadObjectLazy(JSContext *ctx, const uint8_t *buf, size_t buf_len,
+                          JSLazyReadFunc *read_func, void *opaque);
+void JS_DetachLazyBuffer(JSRuntime *rt);
 /* instantiate and evaluate a bytecode function. Only used when
    reading a script or module with JS_ReadObject() */
 JSValue JS_EvalFunction(JSContext *ctx, JSValue fun_obj);

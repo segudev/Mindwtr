@@ -1,7 +1,6 @@
 import {
     DEFAULT_GLOBAL_SEARCH_FILTERS,
     NativeReceiptSqliteAdapter,
-    warmTaskRowEntries,
     PENDING_CAPTURES_DIRECTORY,
     PENDING_CAPTURE_LAST_APPLIED_STORAGE_KEY,
     NATIVE_HOST_CONTRACT_VERSION,
@@ -51,7 +50,6 @@ import {
     type SqliteClient,
     useTaskStore,
     flushPendingSave,
-    type Task,
 } from '@mindwtr/core';
 
 import { readShareCard } from './host-share-card';
@@ -807,9 +805,6 @@ const MENU_COMMANDS: Record<MenuCommand, (input: never) => Reply | Promise<Reply
 
 let bootAdapter: ValidatedSqliteAdapter | null = null;
 
-let saveWarmTasks: readonly Task[] | null = null;
-let saveWarmFrom = 0;
-
 const withHostConnection = <T,>(work: () => Promise<T>): Promise<T> => (bootAdapter ? bootAdapter.withConnection(work, { write: true }) : work());
 
 const savedSettingsIfSettled = async (settingsReference: unknown): Promise<Record<string, unknown> | null> => {
@@ -975,16 +970,7 @@ globalThis.MindwtrHost = {
             const adapter = bootAdapter;
             if (!adapter) return { done: true };
             const slice = Math.max(1, Math.min(2_000, Number(count) || 0));
-            const tasks = useTaskStore.getState()._allTasks;
-            if (saveWarmTasks !== tasks) { saveWarmTasks = tasks; saveWarmFrom = 0; }
-            if (saveWarmFrom < tasks.length) {
-                saveWarmFrom = warmTaskRowEntries(tasks, saveWarmFrom, slice);
-                return { done: false };
-            }
-            const done = adapter.warmReadFingerprints(slice);
-
-            if (done) saveWarmTasks = null;
-            return { done };
+            return { done: adapter.warmReadFingerprints(slice, useTaskStore.getState()._tasksById) };
         });
     },
 

@@ -64,6 +64,9 @@ public:
     jmethodID newArrayM;
     jmethodID newFunctionM;
 
+    int bytecodeFd = -1;
+    jlong bytecodeOffset = 0;
+
     QuickJSWrapper(JNIEnv *env, jobject thiz, JSRuntime *rt);
     ~QuickJSWrapper();
 
@@ -85,8 +88,9 @@ public:
 
     // JS --> bytecode
     jbyteArray compile(JNIEnv*, jstring, jstring, jboolean) const;
-    // bytecode --> result
-    jobject execute(JNIEnv*, jobject, jbyteArray);
+    // bytecode --> result. With a file (fd >= 0) that holds the same bytes at 'offset',
+    // a function body is loaded from it at the first call.
+    jobject execute(JNIEnv*, jobject, jbyteArray, int fd, jlong offset);
 
     jobject evaluateModule(JNIEnv *env, jobject thiz, jstring script, jstring file_name);
 

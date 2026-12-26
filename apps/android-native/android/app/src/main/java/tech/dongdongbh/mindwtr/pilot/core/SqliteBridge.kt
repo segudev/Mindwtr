@@ -170,9 +170,19 @@ class SqliteBridge(databaseFile: File) {
         }
     }
 
-    fun close() {
+    /** The next use of a statement prepares it again, and the next read fills the page cache again. */
+    fun releaseMemory() {
+        closeStatements()
+        exec("PRAGMA shrink_memory")
+    }
+
+    private fun closeStatements() {
         statements.values.forEach { it.close() }
         statements.clear()
+    }
+
+    fun close() {
+        closeStatements()
         connection.close()
     }
 

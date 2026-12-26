@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     size_t size = 0;
-    uint8_t *bytecode = JS_WriteObject(context, &size, compiled, JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_REFERENCE);
+    uint8_t *bytecode = JS_WriteObject(context, &size, compiled, JS_WRITE_OBJ_BYTECODE);
     FILE *out = fopen(argv[3], "wb");
     if (!bytecode || size == 0 || !out || fwrite(bytecode, 1, size, out) != size || fclose(out) != 0) {
         fprintf(stderr, "compile-bytecode: cannot write %s\n", argv[3]);

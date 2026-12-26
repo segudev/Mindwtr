@@ -64,7 +64,24 @@ android {
             signingConfig = signingConfigs.findByName("release")
             launcherIdentity("mindwtr", "Mindwtr")
         }
+
+        // The "Exploration" app as it should run on the phone: same application ID and key as debug, so it
+        // installs over it and keeps its data, but optimized like a release.
+        create("phone") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            launcherIdentity("mindwtr-native-dev", "Exploration")
+        }
     }
+
+    sourceSets { getByName("phone").res.srcDir("src/debug/res") }
+
+    // Uncompressed, Android reads the code from the APK page by page. Compressed, it unpacks a copy and loads it whole.
+    packaging { dex { useLegacyPackaging = false } }
+    // Uncompressed, the engine reads a function from the APK at its first call (see PATCHES.md of quickjs-wrapper),
+    // and a font is mapped from the APK instead of being unpacked into the app's heap.
+    androidResources { noCompress += listOf("qjsc", "ttf") }
 
     buildFeatures { compose = true; buildConfig = true }
 
@@ -81,6 +98,10 @@ androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.applicationId.set("tech.dongdongbh.mindwtr")
         variant.outputs.forEach { it.versionCode.set(releaseVersionCode.toInt()); it.versionName.set(releaseVersionName) }
+    }
+    // -Pmindwtr.idSuffix=.test installs a build next to the real app, with its own data, for measurements.
+    providers.gradleProperty("mindwtr.idSuffix").orNull?.let { suffix ->
+        onVariants { variant -> variant.applicationId.set("tech.dongdongbh.mindwtr$suffix.${variant.buildType}") }
     }
 }
 

@@ -3,7 +3,7 @@ import { normalizeRecurrenceForLoad } from './recurrence';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes, normalizeRepeatReminderMinutes } from './schedule-utils';
 import { normalizeTimeSpentMinutes } from './time-spent';
 import { normalizeRelativeStartOffset } from './task-relative-start';
-import { preserveShallowIdentity, sameShallowRecord, sameShallowValue } from './shallow-identity';
+import { preserveShallowIdentity, sameShallowValue } from './shallow-identity';
 import { safeParseDate } from './date';
 import type { FocusDateProjection } from './task-utils';
 
@@ -134,17 +134,13 @@ function lifecycleFields(status: TaskStatus, cancelledAt: unknown, completedAt: 
 
 export function normalizeTaskLifecycleFields(task: Task): Task {
     const { cancelledAt, completedAt, focus } = lifecycleFields(task.status, task.cancelledAt, task.completedAt, task.updatedAt, task.createdAt);
-    const next: Task = {
-        ...task,
-        cancelledAt,
-        completedAt,
-        ...focus,
-    };
-    return sameShallowRecord(task, next) ? task : next;
+    const fields: Partial<Task> = { cancelledAt, completedAt, ...focus };
+    const unchanged = (Object.keys(fields) as (keyof Task)[]).every((key) => storedAs(task, key, fields[key]));
+    return unchanged ? task : { ...task, ...fields };
 }
 
-const storedAs = (task: Task, key: keyof Task, value: unknown): boolean =>
-    hasOwnProperty.call(task, key) && sameShallowValue(task[key], value);
+/** A read leaves the key of an empty column out, so a missing key is the same as undefined. */
+const storedAs = (task: Task, key: keyof Task, value: unknown): boolean => sameShallowValue(task[key], value);
 
 export function normalizeTaskForLoad(task: Task, nowIso: string = new Date().toISOString(), temporal?: TaskLoadTemporalContext): Task {
     const rawTask = task as unknown as Record<string, unknown>;

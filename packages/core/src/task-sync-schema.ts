@@ -11,10 +11,12 @@ import {
     isRecord,
     sqliteRowFromColumnValues,
     toAttachments,
+    sharedText,
     toBool,
     toJson,
     toNullableBool,
     toStringArray,
+    withoutUndefined,
 } from './entity-sync-schema';
 
 export type TaskFieldSyncSemantics =
@@ -173,19 +175,24 @@ const taskColumnValues = (task: Task): Record<string, unknown> => {
 export const taskToSqliteRow = (task: Task): unknown[] =>
     sqliteRowFromColumnValues(TASK_SQLITE_COLUMNS, taskColumnValues(task));
 
+/**
+ * An empty column leaves its key out: one slot per column would double what a task takes in memory.
+ * viewSectionIds always keeps its key, because a sync reads a missing one as a peer that does not know the field
+ * and brings a cleared section back.
+ */
 export const taskFromSqliteRow = (row: Record<string, unknown>): Task => {
-    const recurrence = fromJson<unknown>(row.recurrence, null) as Task['recurrence'];
+    const recurrence = (fromJson<unknown>(row.recurrence, null) ?? undefined) as Task['recurrence'];
     const orderNumRaw = row.orderNum;
     const order = orderNumRaw === null || orderNumRaw === undefined ? undefined : Number(orderNumRaw);
     const loadedStatus = normalizeTaskStatus(String(row.status ?? ''));
-    return {
+    const task = withoutUndefined<Task>({
         id: String(row.id),
         title: String(row.title ?? ''),
-        status: row.status as Task['status'],
-        priority: (row.priority as Task['priority'] | null) ?? undefined,
-        energyLevel: (row.energyLevel as Task['energyLevel'] | null) ?? undefined,
+        status: sharedText(row.status as Task['status']),
+        priority: sharedText((row.priority as Task['priority'] | null) ?? undefined),
+        energyLevel: sharedText((row.energyLevel as Task['energyLevel'] | null) ?? undefined),
         assignedTo: (row.assignedTo as string | null) ?? undefined,
-        taskMode: (row.taskMode as Task['taskMode'] | null) ?? undefined,
+        taskMode: sharedText((row.taskMode as Task['taskMode'] | null) ?? undefined),
         startTime: (row.startTime as string | null) ?? undefined,
         relativeStartOffset: fromJson<unknown>(row.relativeStartOffset, undefined) as Task['relativeStartOffset'],
         dueDate: (row.dueDate as string | null) ?? undefined,
@@ -198,28 +205,28 @@ export const taskFromSqliteRow = (row: Record<string, unknown>): Task => {
             : Number(row.repeatReminderMinutes),
         dueReminderLeadMinutes: normalizeDueReminderLeadMinutes(row.dueReminderLeadMinutes),
         startReminderLeadMinutes: normalizeStartReminderLeadMinutes(row.startReminderLeadMinutes),
-        tags: toStringArray(fromJson<unknown>(row.tags, [])),
-        contexts: toStringArray(fromJson<unknown>(row.contexts, [])),
+        tags: toStringArray(fromJson<unknown>(row.tags, [])).map(sharedText),
+        contexts: toStringArray(fromJson<unknown>(row.contexts, [])).map(sharedText),
         checklist: toChecklist(fromJson<unknown>(row.checklist, undefined)),
         description: (row.description as string | null) ?? undefined,
         textDirection: (row.textDirection as Task['textDirection'] | null) ?? undefined,
         attachments: toAttachments(fromJson<unknown>(row.attachments, undefined)),
         location: (row.location as string | null) ?? undefined,
-        projectId: (row.projectId as string | null) ?? undefined,
-        sectionId: (row.sectionId as string | null) ?? undefined,
+        projectId: sharedText((row.projectId as string | null) ?? undefined),
+        sectionId: sharedText((row.sectionId as string | null) ?? undefined),
         viewSectionIds: fromJson<unknown>(row.viewSectionIds, undefined) as Task['viewSectionIds'],
-        areaId: (row.areaId as string | null) ?? undefined,
+        areaId: sharedText((row.areaId as string | null) ?? undefined),
         order,
         orderNum: order,
         boardOrder: row.boardOrder === null || row.boardOrder === undefined ? undefined : Number(row.boardOrder),
         focusOrder: row.focusOrder === null || row.focusOrder === undefined ? undefined : Number(row.focusOrder),
         isFocusedToday: fromBool(row.isFocusedToday),
-        timeEstimate: (row.timeEstimate as Task['timeEstimate'] | null) ?? undefined,
+        timeEstimate: sharedText((row.timeEstimate as Task['timeEstimate'] | null) ?? undefined),
         timeSpentMinutes: row.timeSpentMinutes === null || row.timeSpentMinutes === undefined
             ? undefined
             : Number(row.timeSpentMinutes),
         suppressMindwtrReminders: fromBool(row.suppressMindwtrReminders),
-        reminderPolicy: normalizeTaskReminderPolicy(row.reminderPolicy),
+        reminderPolicy: sharedText(normalizeTaskReminderPolicy(row.reminderPolicy)),
         reviewAt: (row.reviewAt as string | null) ?? undefined,
 
         completedAt: loadedStatus === 'done' || loadedStatus === 'archived'
@@ -233,10 +240,12 @@ export const taskFromSqliteRow = (row: Record<string, unknown>): Task => {
         isFocusedTodayBeforeProjectArchive: fromNullableBool(row.isFocusedTodayBeforeProjectArchive) ?? undefined,
         projectArchivedAt: (row.projectArchivedAt as string | null) ?? undefined,
         rev: row.rev === null || row.rev === undefined ? undefined : Number(row.rev),
-        revBy: (row.revBy as string | null) ?? undefined,
+        revBy: sharedText((row.revBy as string | null) ?? undefined),
         createdAt: String(row.createdAt ?? ''),
         updatedAt: String(row.updatedAt ?? ''),
         deletedAt: (row.deletedAt as string | null) ?? undefined,
         purgedAt: (row.purgedAt as string | null) ?? undefined,
-    };
+    });
+    if (!task.viewSectionIds) task.viewSectionIds = undefined;
+    return task;
 };

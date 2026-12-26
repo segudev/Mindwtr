@@ -14,12 +14,17 @@ cd apps/android-native/android
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`. Gradle builds the core bundle first with `scripts/build-bundle.mjs`, then compiles it to bytecode.
 
-There are two build types:
+There are three build types:
 
 | Build | Application ID | Use |
 | --- | --- | --- |
-| debug | `tech.dongdongbh.mindwtr.nativeclient.dev` | "Exploration", the build on the phone |
+| debug | `tech.dongdongbh.mindwtr.nativeclient.dev` | Development. It uses about three times the memory of `phone` |
+| phone | `tech.dongdongbh.mindwtr.nativeclient.dev` | "Exploration" for daily use, optimized like a release |
 | release | `tech.dongdongbh.mindwtr` | Needs a release key |
+
+`./gradlew :app:assemblePhone -Pmindwtr.abis=arm64-v8a` makes `app/build/outputs/apk/phone/app-phone.apk`. It has the same application ID and key as debug, so `adb install -r` puts it over the debug build and keeps the data.
+
+Measure memory on `phone`, never on debug. Add `-Pmindwtr.idSuffix=.test` to install a copy with its own data (`tech.dongdongbh.mindwtr.test.phone`). Then open the app, wait 15 seconds, and read `TOTAL PSS` from `adb shell dumpsys meminfo tech.dongdongbh.mindwtr.test.phone`.
 
 Do not change the debug application ID, its signing key, or the names of its database and private files. The app on the phone would lose its data. If an install reports a signature conflict, do not uninstall the app.
 

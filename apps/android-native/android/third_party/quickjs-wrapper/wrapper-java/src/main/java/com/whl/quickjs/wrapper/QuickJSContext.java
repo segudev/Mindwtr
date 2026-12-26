@@ -538,6 +538,15 @@ public class QuickJSContext implements Closeable {
     }
 
     public Object execute(byte[] code) {
+        return execute(code, -1, 0);
+    }
+
+    /**
+     * @param fd a readable file that holds the same bytes at {@code offset}. A function's body is loaded from it at
+     *           the first call, so functions that never run take almost no memory. The engine keeps its own copy of the
+     *           descriptor: the caller can close it, but nobody may write into the file. -1 loads everything now.
+     */
+    public Object execute(byte[] code, int fd, long offset) {
         if (code == null) {
             throw new NullPointerException("Bytecode cannot be null");
         }
@@ -545,7 +554,7 @@ public class QuickJSContext implements Closeable {
         checkSameThread();
         checkDestroyed();
 
-        return execute(context, code);
+        return execute(context, code, fd, offset);
     }
 
     public Object evaluateModule(String script, String moduleName) {
@@ -577,6 +586,8 @@ public class QuickJSContext implements Closeable {
     private native void setMaxStackSize(long runtime, int size); // The default is 1024 * 256, and 0 means unlimited.
     private native boolean isLiveObject(long runtime, long objValue);
     private native void runGC(long runtime);
+    /** Gives the free pages of the native allocator back to the system. Works for the whole process. */
+    public static native void purgeAllocator();
     private native void setMemoryLimit(long runtime, int size);
     private native void dumpMemoryUsage(long runtime, String fileName);
     private native long getMemoryUsedSize(long runtime);
@@ -599,7 +610,7 @@ public class QuickJSContext implements Closeable {
     private native void freeDupValue(long context, long objValue);
     private native Object parseJSON(long context, String json);
     private native byte[] compile(long context, String sourceCode, String fileName, boolean isModule); // Bytecode compile
-    private native Object execute(long context, byte[] bytecode); // Bytecode execute
+    private native Object execute(long context, byte[] bytecode, int fd, long offset); // Bytecode execute
     private native Object getOwnPropertyNames(long context, long objValue);
 
     // destroy context and runtime

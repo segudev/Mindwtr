@@ -2305,8 +2305,8 @@ describeSqlite('SqliteAdapter', () => {
             id: 'preexisting-task',
             title: 'Keep task',
             cancelledAt,
-            completedAt: undefined,
         });
+        expect(afterCancellation.tasks[0].completedAt).toBeUndefined();
         expect(afterCancellation.projects[0]).toMatchObject({
             id: 'preexisting-project',
             title: 'Keep project',

@@ -52,6 +52,24 @@ export const toStringArray = (value: unknown): string[] => {
 };
 
 
+export const withoutUndefined = <T extends object>(value: T): T => {
+    const kept = {} as T;
+    for (const key in value) if (value[key] !== undefined) kept[key] = value[key];
+    return kept;
+};
+
+const SHARED_TEXT_LIMIT = 4096;
+const sharedTexts = new Map<string, unknown>();
+/** One copy of a text that many rows repeat (a status, a project id): SQLite gives a new string for each row. */
+export const sharedText = <T>(value: T): T => {
+    if (typeof value !== 'string') return value;
+    const known = sharedTexts.get(value);
+    if (known !== undefined) return known as T;
+    if (sharedTexts.size >= SHARED_TEXT_LIMIT) sharedTexts.clear();
+    sharedTexts.set(value, value);
+    return value;
+};
+
 export const fromOptional = <T>(value: T | null): T | undefined => (value === null ? undefined : value);
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

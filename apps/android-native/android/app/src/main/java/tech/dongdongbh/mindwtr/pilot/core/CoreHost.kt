@@ -286,10 +286,11 @@ class CoreHost(
         val shipped = if (cached != null && cached.bytecode == null) bundle.shipped() else null
         shippedCheck = BytecodeCache.Read(null, shipped?.outcome ?: "absent", shipped?.digest)
         bundleOutcome = if (shipped?.bytecode != null) "shipped" else cached?.outcome ?: "off"
+        val loaded = cached?.takeIf { it.bytecode != null } ?: shipped
         Trace.beginSection("core:evaluate")
         try {
-            (cached?.bytecode ?: shipped?.bytecode)?.let { compiled ->
-                val ran = runCatching { engine.execute(compiled) }
+            loaded?.bytecode?.let { compiled ->
+                val ran = runCatching { engine.execute(compiled, loaded.source?.fd ?: -1, loaded.sourceOffset) }
                 if (ran.isSuccess) return
                 bundleOutcome = "failed:${ran.exceptionOrNull()?.javaClass?.simpleName}"
                 engine.destroy()
@@ -300,10 +301,22 @@ class CoreHost(
             }
             engine.evaluate(bundle.source(), "core-host.js")
         } finally {
+            loaded?.source?.close()
             Trace.endSection()
             bundleSource = bundle
             Log.i(TAG, "Native Android bundle load releaseCheck=v1.3.4/native-android-bytecode-cache outcome=$bundleOutcome")
         }
+    }
+
+
+    /** Gives the system back what start-up or a session left unused. Call it off the main thread, when the app is quiet. */
+    fun releaseMemory() {
+        onEngine {
+            context?.runGC()
+            sqlite?.releaseMemory()
+        }
+        Runtime.getRuntime().gc()
+        QuickJSContext.purgeAllocator()
     }
 
 

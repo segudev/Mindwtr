@@ -147,13 +147,12 @@ describe('Task sync schema contract', () => {
         expect(normalizeTaskForSyncMerge(normalized, malformed.updatedAt)).toEqual(normalized);
     });
 
-    it('reads NULL columns as present undefined fields and keeps completedAt only for finished tasks', () => {
+    it('leaves the key of a NULL column out, except viewSectionIds, and keeps completedAt only for finished tasks', () => {
         const row = Object.fromEntries(TASK_SQLITE_COLUMNS.map((column) => [column, null]));
         const base = { ...row, id: 't1', title: 'Task', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', completedAt: '2026-01-03T00:00:00.000Z' };
         const open = mapSqliteTaskRow({ ...base, status: 'next' });
-        expect(Object.keys(open).sort()).toEqual(sorted(fieldNames));
         expect(open).toStrictEqual({
-            ...Object.fromEntries(fieldNames.map((name) => [name, undefined])),
+            viewSectionIds: undefined,
             id: 't1', title: 'Task', status: 'next', tags: [], contexts: [], isFocusedToday: false, suppressMindwtrReminders: false,
             createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
         });
@@ -161,6 +160,15 @@ describe('Task sync schema contract', () => {
         expect(mapSqliteTaskRow({ ...base, status: 'archived' }).completedAt).toBe('2026-01-03T00:00:00.000Z');
         expect(mapSqliteTaskRow({ ...base, status: 'waiting' }).completedAt).toBeUndefined();
         expect(mapSqliteTaskRow({ ...base, status: 'next', isFocusedTodayBeforeProjectArchive: 0 }).isFocusedTodayBeforeProjectArchive).toBe(false);
+    });
+
+    it('does not bring a cleared view section back from a peer after a read from SQLite', () => {
+        const older: Task = { ...TASK_SYNC_SCHEMA_FIXTURE, deletedAt: undefined, purgedAt: undefined, viewSectionIds: { someday: 'books' } };
+        const row = taskToSqliteRow({ ...older, viewSectionIds: undefined, rev: (older.rev ?? 0) + 1, updatedAt: '2027-01-01T00:00:00.000Z' });
+        const cleared = mapSqliteTaskRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, row[index]])));
+        const { data: merged } = mergeAppDataWithStats(mockAppData([cleared]), mockAppData([older]), { nowIso: '2027-01-02T00:00:00.000Z' });
+        expect(merged.tasks[0].title).toBe(older.title);
+        expect(merged.tasks[0].viewSectionIds).toBeUndefined();
     });
 
     it('reads NULL project-archive columns as absent so a phone-read task matches the merge winner (#1156)', () => {

@@ -1,12 +1,16 @@
 package tech.dongdongbh.mindwtr.pilot.core
 
+import android.content.res.AssetFileDescriptor
+import android.os.ParcelFileDescriptor
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.security.MessageDigest
 
@@ -17,9 +21,15 @@ class BytecodeCache(
     private val syncDirectory: (File) -> Unit = ::syncDirectory,
 ) {
 
-    class Read(val bytecode: ByteArray?, val outcome: String, val digest: ByteArray? = null)
+    /** [source] is the open file the bytecode was read from, starting at [sourceOffset]. The caller closes it. */
+    class Read(val bytecode: ByteArray?, val outcome: String, val digest: ByteArray? = null,
+        val source: ParcelFileDescriptor? = null, val sourceOffset: Long = 0)
 
-    fun read(bundleHash: String): Read = if (!file.exists()) Read(null, "absent") else decode(engineVersion, bundleHash, file.length(), file::inputStream)
+    fun read(bundleHash: String): Read {
+        val source = try { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) }
+            catch (missing: FileNotFoundException) { return Read(null, "absent") }
+        return readOpen(engineVersion, bundleHash, source, 0, source.statSize)
+    }
 
 
     fun write(bundleHash: String, bytecode: ByteArray): Boolean {
@@ -97,6 +107,20 @@ class BytecodeCache(
             Read(null, "error:${error.javaClass.simpleName}")
         }
 
+
+        // The checked bytes and the descriptor come from the same open file, so a later replacement cannot mix two versions.
+        private fun readOpen(engineVersion: String, bundleHash: String, source: ParcelFileDescriptor, start: Long, size: Long): Read {
+            val read = decode(engineVersion, bundleHash, size) {
+                val stream = FileInputStream(source.fileDescriptor).apply { channel.position(start) }
+                object : FilterInputStream(stream) { override fun close() = Unit }
+            }
+            if (read.bytecode == null) { source.close(); return read }
+            return Read(read.bytecode, read.outcome, read.digest, source, start + HEADER_FIXED + utfLength(engineVersion))
+        }
+
+        /** An asset the APK stores uncompressed. */
+        fun readShipped(engineVersion: String, bundleHash: String, asset: AssetFileDescriptor): Read =
+            readOpen(engineVersion, bundleHash, asset.parcelFileDescriptor, asset.startOffset, asset.length)
 
         fun readShipped(engineVersion: String, bundleHash: String, open: () -> InputStream): Read =
             decode(engineVersion, bundleHash, null, open)
