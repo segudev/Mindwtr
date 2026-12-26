@@ -226,7 +226,7 @@ private fun TaskCardValues(model: InboxViewModel, editor: TaskEditor, locked: Bo
             if (someday) t("things.someday") else start?.summary.orEmpty(), if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-when") { open("schedule") }
         if (tags.isNotEmpty()) TaskBadge(Lucide.Tag, t("taskEdit.tagsLabel"), tags, c.tint, !locked, "task-card-tags", panel == "tags") { open("sheet:tags") }
         if (due != null) TaskBadge(Lucide.AlarmClock, t("things.deadline"), due.summary, if (fields.dateIssue.isNotEmpty()) c.danger else c.tint, !locked, "task-card-deadline") { open("sheet:dueDate") }
-        if (destination != null) TaskBadge(Lucide.Folder, t("task.destination"), destination, c.tint, !locked, "task-card-destination", panel == "destination") { open("destination") }
+        if (destination != null) DestinationChip(model, editor.destination(), destination, !locked, "task-card-destination", panel == "destination") { open("destination") }
     }
 }
 

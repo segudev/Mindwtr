@@ -208,21 +208,64 @@ private fun PickBadge(text: String, selected: Boolean, enabled: Boolean, tag: St
     }
 }
 
+private const val AREA_WEIGHT = 650
+
+private fun MindwtrTheme.areaFill(choice: DestinationChoice) =
+    if (isEink) colors.filterBg else (identityColorOrNull(choice.color) ?: colors.secondaryText).copy(alpha = 0.15f)
+
+/** What tells one place from another: a project's progress and icon, or an area's icon. [ink] replaces its own color on a filled badge. */
+@Composable
+private fun DestinationMark(choice: DestinationChoice, ink: Color? = null) {
+    val theme = LocalTheme.current
+    val color = ink ?: theme.identityColorOrNull(choice.color) ?: theme.colors.secondaryText
+    if (choice.project != null) {
+        ProjectPie(choice.project, 16.dp, ink)
+        ItemIcon(choice.icon, color, 16.dp)
+    } else ItemIcon(choice.icon, color, 16.dp) { Box(Modifier.size(8.dp).background(color, CircleShape)) }
+}
+
+/** The picker's entry for [place], read again whenever the place changes. Null until the first read, and for a place no task can move to. */
+@Composable
+private fun placeChoice(model: InboxViewModel, place: Destination): DestinationChoice? {
+    val loaded = model.destinations?.second
+    val set = place.id.isNotEmpty()
+    // A read asked for while a write runs is dropped, so the first one waits for the write to end.
+    val waiting = set && loaded == null && model.busy
+    LaunchedEffect(place, waiting) { if (set && !waiting) model.readDestinations(null) }
+    return if (!set || loaded == null) null else remember(loaded, place) { destinationChoices(loaded).all.find { it.destination == place } }
+}
+
+/** The mark of the current place, the same as on its badge in the picker. A place that is still loading keeps its space free. */
+@Composable
+internal fun PlaceMark(model: InboxViewModel, place: Destination, tint: Color) = PlaceMark(model, place, placeChoice(model, place), tint)
+
+@Composable
+private fun PlaceMark(model: InboxViewModel, place: Destination, choice: DestinationChoice?, tint: Color) = when {
+    choice != null -> DestinationMark(choice)
+    place.id.isNotEmpty() && model.destinations == null -> Spacer(Modifier.size(16.dp))
+    else -> Icon(Lucide.Folder, null, tint = tint, modifier = Modifier.size(16.dp))
+}
+
+/** The chip that says where a task is and opens the picker. It looks like the place's badge in that picker. */
+@Composable
+internal fun DestinationChip(model: InboxViewModel, place: Destination, value: String, enabled: Boolean, tag: String, expanded: Boolean, open: () -> Unit) {
+    val theme = LocalTheme.current
+    val choice = placeChoice(model, place)
+    val area = choice?.takeIf { it.project == null }
+    val color = if (value.isBlank()) theme.colors.secondaryText else theme.colors.text
+    TaskBadge(Lucide.Folder, t("task.destination"), value, color, enabled, tag, expanded, fill = area?.let(theme::areaFill),
+        weight = if (area != null) AREA_WEIGHT else 500, leading = { PlaceMark(model, place, choice, color) }, open = open)
+}
+
 /** A project is an outlined pill with its progress; an area is a block in its own color. */
 @Composable
 private fun DestinationBadge(choice: DestinationChoice, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    val color = theme.identityColorOrNull(choice.color) ?: c.secondaryText
     if (choice.project != null) PickBadge(choice.title, selected, enabled, "destination-project", round = true, fill = Color.Transparent,
         spoken = listOfNotNull("${t("taskEdit.projectLabel")}: ${choice.title}", choice.area).joinToString(", "),
-        leading = { ink ->
-            ProjectPie(choice.project, 16.dp, ink)
-            ItemIcon(choice.icon, ink ?: color, 16.dp)
-        }, onClick = onClick)
-    else PickBadge(choice.title, selected, enabled, "destination-area", round = false, weight = 650,
-        fill = if (theme.isEink) c.filterBg else color.copy(alpha = 0.15f), spoken = "${t("taskEdit.areaLabel")}: ${choice.title}",
-        leading = { ink -> ItemIcon(choice.icon, ink ?: color, 16.dp) { Box(Modifier.size(8.dp).background(ink ?: color, CircleShape)) } }, onClick = onClick)
+        leading = { ink -> DestinationMark(choice, ink) }, onClick = onClick)
+    else PickBadge(choice.title, selected, enabled, "destination-area", round = false, weight = AREA_WEIGHT,
+        fill = LocalTheme.current.areaFill(choice), spoken = "${t("taskEdit.areaLabel")}: ${choice.title}",
+        leading = { ink -> DestinationMark(choice, ink) }, onClick = onClick)
 }
 
 @Composable

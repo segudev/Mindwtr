@@ -311,7 +311,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 val project = if (kind == "project" || destination.has("pendingProjectTitle")) destination.getString("label") else ""
                 val area = if (kind == "area") destination.getString("label") else view.optString("projectAreaLabel")
                 val status = draft.displayStatus()
-                TaskBadges(draft.dateLabel(true), draft.dateLabel(false), status, project, area,
+                TaskBadges(model, place, draft.dateLabel(true), draft.dateLabel(false), status, project, area,
                     (draft.canvas.labels() + view.itemsOfText("options", "contexts")).distinct().joinToString(", "), locked, false, "capture", expanded = panelOf(badge)) { id ->
                     val next = if (id == "tags") "sheet:tags" else id
                     badge = if (badge == next) null else next

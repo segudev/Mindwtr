@@ -636,7 +636,7 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
                         }
                     }
                 }
-                EditorBadges(editor, locked, panel) { picker = if (picker == it) null else it }
+                EditorBadges(model, editor, locked, panel) { picker = if (picker == it) null else it }
                 TaskPickerPanel(model, editor, picker, locked) { picker = it }
                 if (editor.view.showSomedaySection) SomedaySections(model, editor, locked)
                 val field = @Composable { id: String -> EditorField(model, editor, id, locked, { pickerReturn = null; picker = it }, { pickDate = it }, { pickTime = it }) }
@@ -736,7 +736,7 @@ internal fun behind(picker: String?): String? = when (picker) {
     else -> null
 }
 
-private fun TaskEditor.destination() = when {
+internal fun TaskEditor.destination() = when {
     text("projectId").isNotEmpty() -> Destination("project", text("projectId"))
     text("areaId").isNotEmpty() -> Destination("area", text("areaId"))
     else -> Destination.NONE
@@ -1647,21 +1647,22 @@ private fun fieldBadges(editor: TaskEditor): List<FieldBadge> {
 }
 
 @Composable
-private fun EditorBadges(editor: TaskEditor, locked: Boolean, expanded: String?, open: (String) -> Unit) {
+private fun EditorBadges(model: InboxViewModel, editor: TaskEditor, locked: Boolean, expanded: String?, open: (String) -> Unit) {
     val project = editor.view.projects.find { it.id == editor.text("projectId") }
     val areaId = project?.areaId ?: editor.text("areaId")
     val area = editor.view.areas.find { it.id == areaId }
     val dates = editor.view.fields.dates
     val start = dates.getValue("startTime").takeIf { it.value.isNotBlank() }
     val due = dates.getValue("dueDate").takeIf { it.value.isNotBlank() }
-    TaskBadges(start?.summary, due?.summary, editor.text("status"), project?.title.orEmpty(), area?.title.orEmpty(),
+    TaskBadges(model, editor.destination(), start?.summary, due?.summary, editor.text("status"), project?.title.orEmpty(), area?.title.orEmpty(),
         listOf(editor.input("contexts"), editor.input("tags")).filter { it.isNotBlank() }.joinToString(", "), locked, editor.view.fields.dateIssue.isNotEmpty(), "editor", fieldBadges(editor), expanded) {
         open(if (it in setOf("tags", "reviewAt", "assignedTo", "timeEstimate", "location")) "sheet:$it" else it)
     }
 }
 
 @Composable
-internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: Color, enabled: Boolean, tag: String, expanded: Boolean = false, open: () -> Unit) {
+internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: Color, enabled: Boolean, tag: String, expanded: Boolean = false,
+                       fill: Color? = null, weight: Int = 500, leading: (@Composable () -> Unit)? = null, open: () -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
     val set = value.isNotBlank()
@@ -1670,12 +1671,12 @@ internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: C
         contentDescription = if (set) "$label, $value" else label
         if (expanded) selected = true
     }, contentAlignment = Alignment.Center) {
-        Row(Modifier.clip(shape).background(if (set && !theme.isEink) color.copy(alpha = 0.09f) else c.filterBg)
+        Row(Modifier.clip(shape).background(fill ?: if (set && !theme.isEink) color.copy(alpha = 0.09f) else c.filterBg)
             .then(if (expanded) Modifier.border(1.5.dp, c.text, shape) else if (theme.isEink) Modifier.border(1.dp, c.border, shape) else Modifier)
             .heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
-            Text(value.ifBlank { label }, color = color, style = rnText(14, 500, 19),
+            if (leading != null) leading() else Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
+            Text(value.ifBlank { label }, color = color, style = rnText(14, weight, 19),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -1683,7 +1684,7 @@ internal fun TaskBadge(icon: ImageVector, label: String, value: String, color: C
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskBadges(start: String?, due: String?, status: String, project: String, area: String, tags: String,
+internal fun TaskBadges(model: InboxViewModel, place: Destination, start: String?, due: String?, status: String, project: String, area: String, tags: String,
                         locked: Boolean, dateIssue: Boolean, prefix: String, fields: List<FieldBadge> = emptyList(), expanded: String? = null, open: (String) -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
@@ -1708,7 +1709,8 @@ internal fun TaskBadges(start: String?, due: String?, status: String, project: S
         val (priority, others) = fields.partition { it.id == "priority" }
         @Composable fun more(field: FieldBadge) = TaskBadge(field.icon, field.label, field.value, field.color, !locked, "$prefix-badge-${field.id}") { focus.clearFocus(); open(field.id) }
         priority.forEach { more(it) }
-        badge("destination", Lucide.Folder, t("task.destination"), listOf(area, project).filter { it.isNotBlank() }.joinToString(" › "))
+        DestinationChip(model, place, listOf(area, project).filter { it.isNotBlank() }.joinToString(" › "), !locked, "$prefix-badge-destination",
+            expanded == "destination") { focus.clearFocus(); open("destination") }
         badge("tags", Lucide.Tag, t("taskEdit.tagsLabel"), tags)
         others.forEach { more(it) }
     }
