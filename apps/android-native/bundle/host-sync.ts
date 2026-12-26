@@ -395,6 +395,8 @@ export const createNativeSync = (bindings: NativeSyncBindings) => {
 
     let configured = false;
     let cycles = 0;
+    let synced = 0;
+    let failed = 0;
 
     let contentRevision = 0;
     const storeReferences = (): unknown[] => {
@@ -426,7 +428,7 @@ export const createNativeSync = (bindings: NativeSyncBindings) => {
         const current = badge();
 
         return { type: 'sync', badge: current, color: current === 'hidden' ? null : einkSafeColor(SETTINGS_SYNC_BADGE_COLORS[current], themeDescriptor(useTaskStore.getState().settings.theme)?.statusPreset), cycles,
-            contentRevision, active: service.getMobileSyncActivityState() === 'syncing' };
+            contentRevision, active: service.getMobileSyncActivityState() === 'syncing', synced, failed };
     };
     const emitState = () => {
         if (fatalCleanupError) return;
@@ -462,6 +464,8 @@ export const createNativeSync = (bindings: NativeSyncBindings) => {
             if (fatalCleanupError) throw fatalCleanupError;
             succeeded = answer.success;
             requeued = answer.skipped === 'requeued';
+            if (succeeded && (!answer.skipped || answer.skipped === 'unchanged')) synced += 1;
+            if (!succeeded && !requeued) failed += 1;
             return answer;
         } catch (error) {
             if (error instanceof NativeAttachmentCleanupUnconfirmedError) fatalCleanupError = error;

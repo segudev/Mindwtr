@@ -144,6 +144,23 @@ describe('native background sync binding', () => {
         expect(traces.some((line) => line.includes('cycles=1'))).toBe(true);
     });
 
+    it('counts completed and failed syncs for the badge, but not an offline one', async () => {
+        const stored = { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_URL_KEY]: 'https://cloud.example.com/v1/data' };
+        globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
+        const failing = host(stored);
+        expect(await failing.sync.settingsHost.performSync(undefined, { manual: true })).toMatchObject({ success: false });
+        expect(failing.sync.state()).toMatchObject({ cycles: 1, synced: 0, failed: 1 });
+
+        const offline = host(stored);
+        offline.bindings.networkState = () => ({ isConnected: false, isInternetReachable: false });
+        expect(await offline.sync.settingsHost.performSync(undefined, { manual: true })).toMatchObject({ skipped: 'offline' });
+        expect(offline.sync.state()).toMatchObject({ cycles: 1, synced: 0, failed: 0 });
+
+        const working = host();
+        expect(await working.sync.settingsHost.performSync(undefined, { manual: true })).toMatchObject({ success: true });
+        expect(working.sync.state()).toMatchObject({ cycles: 1, synced: 1, failed: 0 });
+    });
+
     for (const completion of ['resolve', 'reject'] as const) {
         it(`fences earlier configuration refresh and scheduling when held reads ${completion} after a fatal manual sync`, async () => {
             globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;

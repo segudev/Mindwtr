@@ -254,6 +254,8 @@ class MainActivity : ComponentActivity() {
 
                 if (writable && modal == null && open == null && flow == null && searching == null) QuickFindOverlay(model)
 
+                if (writable && !loading) SyncBadge(model)
+
                 FailureBannerHost(banners)
 
                 LinkCopyAlert()

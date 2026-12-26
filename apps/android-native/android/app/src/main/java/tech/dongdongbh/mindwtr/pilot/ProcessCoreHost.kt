@@ -233,6 +233,10 @@ internal object ProcessCoreHost {
         private set
 
 
+    /** The syncs the badge already acknowledged, kept here so a new activity does not repeat them. */
+    var syncedShown = 0
+    var syncFailedShown = 0
+
     fun listenSync(listener: (JSONObject) -> Unit) = syncListeners.add(listener)
     fun unlistenSync(listener: (JSONObject) -> Unit) = syncListeners.remove(listener)
 

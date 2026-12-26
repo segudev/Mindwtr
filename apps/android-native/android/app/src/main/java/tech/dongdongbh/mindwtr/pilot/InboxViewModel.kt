@@ -371,6 +371,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     var syncBadge by mutableStateOf(badgeOf(ProcessCoreHost.syncState)); private set
 
     var syncActive by mutableStateOf(ProcessCoreHost.syncState?.optBoolean("active") == true); private set
+    /** How many syncs reached the server since the process started, including those that found nothing new. */
+    var synced by mutableIntStateOf(ProcessCoreHost.syncState?.optInt("synced") ?: 0); private set
+    var syncFailed by mutableIntStateOf(ProcessCoreHost.syncState?.optInt("failed") ?: 0); private set
     private var syncCycles = ProcessCoreHost.syncState?.optInt("cycles") ?: 0
 
     private var syncContent = ProcessCoreHost.syncState?.optInt("contentRevision") ?: 0
@@ -385,6 +388,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             "sync" -> {
                 syncBadge = badgeOf(event)
                 syncActive = event.optBoolean("active")
+                synced = event.optInt("synced")
+                syncFailed = event.optInt("failed")
                 val cycles = event.optInt("cycles")
                 val content = event.optInt("contentRevision", syncContent + 1)
                 if (cycles != syncCycles && content != syncContent) {
