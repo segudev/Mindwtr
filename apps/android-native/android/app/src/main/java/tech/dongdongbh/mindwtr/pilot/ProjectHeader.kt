@@ -94,7 +94,7 @@ internal fun ProjectNotes(model: InboxViewModel, projectId: String, archived: Bo
             Box(Modifier.weight(1f).focusRequester(requester).onFocusChanged { if (it.hasFocus) editing = true }) {
                 EditorInput(text, { typeNotes(it) }, t("projects.notesPlaceholder"), !archived && model.failedAction == null, description = t("project.notes"),
                     tag = "project-notes-input", commit = { commitNotes(); editing = false }, assist = rememberMarkdownAssist(model, pairs = true, null),
-                    canvas = true, autofocus = false)
+                    canvas = true)
             }
             if (editing) {
                 LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }

@@ -194,7 +194,7 @@ private fun TaskCardContent(model: InboxViewModel, task: TaskRow, editor: TaskEd
                 Column(Modifier.padding(start = inset, end = 12.dp)) {
                     EditorInput(editor.text("description"), { editText("description", it) }, t("taskEdit.descriptionPlaceholder"), !locked,
                         minHeight = 48, description = t("taskEdit.descriptionLabel"), tag = "task-card-notes",
-                        assist = rememberMarkdownAssist(model, pairs = true, editor.id), canvas = true, autofocus = false)
+                        assist = rememberMarkdownAssist(model, pairs = true, editor.id), canvas = true)
                 }
                 val listed = editor.view.checklistField?.menuObjects("items")?.isNotEmpty() == true || editor.checklistAdd.isNotBlank()
                 if (listed || listing) {

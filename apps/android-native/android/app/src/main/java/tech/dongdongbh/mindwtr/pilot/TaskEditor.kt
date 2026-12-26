@@ -1269,11 +1269,9 @@ private fun TokenInput(value: String, onChange: (String) -> Unit, placeholder: S
 @Composable
 internal fun EditorInput(value: String, onChange: (String) -> Unit, placeholder: String?, enabled: Boolean, singleLine: Boolean = false,
                          minHeight: Int = 0, description: String? = null, tag: String? = null, commit: (() -> Unit)? = null, number: Boolean = false,
-                         assist: MarkdownAssist? = null, titleModel: InboxViewModel? = null, canvas: Boolean = false, autofocus: Boolean = canvas,
+                         assist: MarkdownAssist? = null, titleModel: InboxViewModel? = null, canvas: Boolean = false,
                          titleStyle: TextStyle = editorTitleStyle, padding: PaddingValues? = null, done: (() -> Unit)? = null) {
     val markdown = if (canvas) rememberMarkdownLive() else null
-    val notesFocus = remember { FocusRequester() }
-    if (autofocus) LaunchedEffect(Unit) { if (value.isEmpty() && enabled) notesFocus.requestFocus() }
     val c = LocalTheme.current.colors
     val focusManager = LocalFocusManager.current
     val shape = Corners.controlShape
@@ -1311,7 +1309,7 @@ internal fun EditorInput(value: String, onChange: (String) -> Unit, placeholder:
         keyboardActions = KeyboardActions(onDone = { done?.invoke() ?: focusManager.clearFocus() }),
         modifier = Modifier.bringIntoViewRequester(reveal).onSizeChanged { size = it }.onFocusChanged { if (focused && !it.isFocused) commit?.invoke(); focused = it.isFocused }.fillMaxWidth()
             .then(if (titleModel != null) Modifier.heightIn(min = 48.dp)
-                else if (canvas) Modifier.focusRequester(notesFocus).heightIn(min = minHeight.dp)
+                else if (canvas) Modifier.heightIn(min = minHeight.dp)
                 else Modifier.heightIn(min = minHeight.dp).clip(shape).background(c.inputBg).rnBorder(1.dp, if (focused) c.tint else c.border, shape))
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .then(if (description != null) Modifier.semantics { contentDescription = description; if (done != null) collapse { done(); true } } else Modifier),
