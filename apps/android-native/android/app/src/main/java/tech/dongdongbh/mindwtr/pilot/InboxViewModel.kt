@@ -1656,14 +1656,14 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private val shownProjectId get() = openProjectId.takeIf { menu.screen == MenuScreen.Projects || (menu.screen == null && screen == Screen.Projects) }
 
+    /** The + makes an Inbox task, except on a project or area page, where the task belongs to that page. Dropping the + places it in a list. */
     fun openCapture(projectId: String? = shownProjectId, sectionId: String? = null) {
         if (capture != null) return
-        val things = menu.list?.takeIf { it in THINGS_LISTS && projectId == null }
-            ?.let { if (it == "area") "area:${menu.own("area").getString("id")}" else it }
+        val area = if (menu.list == "area" && projectId == null) menu.own("area").getString("id") else null
         val initialProps = projectId?.let { id -> JSONObject().put("projectId", id).apply { sectionId?.let { put("sectionId", it) } } }
             ?: areaFilter?.soleArea?.takeIf { menu.list == "inbox" }?.let { JSONObject().put("areaId", it) }
         perform { runtime ->
-            val view = if (things != null) runtime.menuRead("thingsCapture", JSONObject().put("list", things).toString())
+            val view = if (area != null) runtime.menuRead("thingsCapture", JSONObject().put("list", "area:$area").toString())
                 else runtime.openQuickCapture(initialProps)
             ui { openedCapture(view, "") }
         }
@@ -1873,7 +1873,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 }
                 "addAnother" -> {
                     val list = menu.list
-                    if (!current.options.has("place") && list in THINGS_LISTS) {
+                    if (!current.options.has("place") && list == "area") {
                         keepCapture(null)
                         menu.whenIdle { if (menu.list == list && capture == null) openCapture(projectId = null) }
                         return

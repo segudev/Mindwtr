@@ -166,7 +166,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                     if (list in PLUS_LISTS && menu.page?.bulk == null && taskCard.open == null) {
                         PlusButton(model, t("nav.addTask"), Modifier.align(Alignment.BottomEnd).padding(16.dp).size(64.dp).testTag("list-add-task-button"),
                             width = 64.dp, height = 64.dp, shadow = 3.dp, enabled = menu.idle) {
-                            if (list == "someday") openPlacedCapture(dockPlace(list)) else openCapture(projectId = null)
+                            openCapture(projectId = null)
                         }
                         PlusInbox(model)
                     }
