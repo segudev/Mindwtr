@@ -280,9 +280,11 @@ it('opens the next capture from the saved to-do, right after it', async () => {
 
 it('creates in the Inbox with the area it is filtered on, and keeps the group of the drop', async () => {
     const host = await fixture([row('mine', { status: 'inbox', areaId: 'work' }), row('loose', { status: 'inbox' })]);
-    const filtered = inboxView(host, { inboxAreaId: 'work' });
+    unwrap(await host.setAreaFilter({ included: ['work'], excluded: [] }));
+    const filtered = inboxView(host);
     await submit(host, optionsAt(host, place('inbox', 'main', 'mine', true, filtered.revision)));
-    expect(titles(inboxView(host, { inboxAreaId: 'work' }))).toEqual(['mine', 'New']);
+    expect(titles(inboxView(host))).toEqual(['mine', 'New']);
+    unwrap(await host.setAreaFilter({ included: [], excluded: [] }));
 
     for (const [groupBy, group] of [['project', 'project:p'], ['area', 'work'], ['area', 'general']] as const) {
         const view = inboxView(host, { groupBy });
@@ -291,6 +293,25 @@ it('creates in the Inbox with the area it is filtered on, and keeps the group of
         const item = inboxView(host, { groupBy }).items.find(entry => 'row' in entry && entry.row.id === taskId);
         expect(item).toMatchObject({ groupId: group });
     }
+});
+
+it('hides the areas left out of the filter in the Inbox', async () => {
+    const host = await fixture([row('mine', { status: 'inbox', areaId: 'work' }), row('loose', { status: 'inbox' })]);
+    unwrap(await host.setAreaFilter({ included: [], excluded: ['work'] }));
+    expect(titles(inboxView(host))).toEqual(['loose']);
+    expect(inboxView(host).process?.count).toBe(2);
+});
+
+it('offers to lift the area filter when it is what empties the Inbox', async () => {
+    const onlyWork = await fixture([row('loose', { status: 'inbox' })], { filters: { areaId: 'work', areaIds: ['work'], excludedAreaIds: [] } });
+    expect(inboxView(onlyWork).empty).toMatchObject({ actionLabel: 'All areas', action: { areaFilter: { included: [], excluded: [] } } });
+    unwrap(await onlyWork.setAreaFilter({ included: [], excluded: [] }));
+    expect(titles(inboxView(onlyWork))).toEqual(['loose']);
+});
+
+it('invites a capture in an Inbox that is empty under every area', async () => {
+    const bare = await fixture([], { filters: { areaId: 'work', areaIds: ['work'], excludedAreaIds: [] } });
+    expect(inboxView(bare).empty.action).toHaveProperty('capture');
 });
 
 it('creates without an exact position in a list with its own sort', async () => {

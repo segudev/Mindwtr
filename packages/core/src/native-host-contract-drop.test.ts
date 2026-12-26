@@ -243,11 +243,11 @@ describe('a drop between rows with a hidden one before them', () => {
     });
 
     it.each([
-        ['an area', { inboxAreaId: 'work' }], ['a search', { filters: { searchQuery: 'keep' } }],
-    ] as const)('keeps its place in the Inbox under %s', async (_name, params) => {
+        ['an area filter', onlyWork, {}], ['a search', {}, { searchQuery: 'keep' }],
+    ] as const)('keeps its place in the Inbox under %s', async (_name, settings, filters) => {
         const tasks = rows({ status: 'inbox' }).map(row => row.id === 'A' ? row : { ...row, title: `keep ${row.id}` });
-        const { host } = await launch(library({ tasks }));
-        const view = unwrap(host.getInboxView({ filters: {}, groupBy: 'none', collapsedGroupIds: [], offset: 0, limit: 10, ...params }));
+        const { host } = await launch(library({ tasks, settings: structuredClone(settings) as AppData['settings'] }));
+        const view = unwrap(host.getInboxView({ filters, groupBy: 'none', collapsedGroupIds: [], offset: 0, limit: 10 }));
         expect(view.items.flatMap(item => item.type === 'task' ? [item.row.id] : [])).toEqual(['B', 'C']);
         unwrap(await host.dropListRows({ ...move, requestId: crypto.randomUUID(), list: 'inbox', revision: view.revision, group: 'main' }));
         expect(inOrder('boardOrder')).toEqual(['A', 'C', 'B']);

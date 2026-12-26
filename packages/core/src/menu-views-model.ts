@@ -655,7 +655,7 @@ export type StatusListChip = { id: string; label: string; excluded: boolean };
 export function buildStatusListFilterSummary(input: {
     kind: StatusListKind | 'someday';
     chips: readonly StatusListChip[];
-    inboxAreaName?: string;
+    hiddenByArea?: boolean;
     activeCount: number;
     hasActive: boolean;
     includeArchivedProjects: boolean;
@@ -686,8 +686,8 @@ export function buildStatusListFilterSummary(input: {
                 hint: chips.slice(0, 3).map((chip) => chip.label).join(', '),
                 actionLabel: tFallback(t, 'filters.clear', 'Clear'),
             }
-            : input.inboxAreaName
-                ? { message: t('filters.noMatch'), hint: input.inboxAreaName, actionLabel: t('projects.allAreas') }
+            : input.hiddenByArea
+                ? { message: t('filters.noMatch'), hint: '', actionLabel: t('projects.allAreas') }
                 : { message: text.emptyText || t('list.noTasks'), hint: text.emptyHint, actionLabel: text.emptyActionLabel },
     };
 }

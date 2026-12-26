@@ -3,12 +3,6 @@ package tech.dongdongbh.mindwtr.pilot
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.launch
@@ -16,7 +10,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +39,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,7 +73,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                         IconEmptyState(Lucide.Inbox, empty.getString("message"), empty.getString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
                             val action = empty.getJSONObject("action")
 
-                            if (action.has("inboxAreaId")) selectInboxArea("")
+                            if (action.has("areaFilter")) model.areaFilter?.options?.firstOrNull()?.let(model::setAreaFilter)
                             else action.optJSONObject("filterEdit")?.let(::filterEdit)
                                 ?: model.openCapture()
                         }
@@ -105,65 +99,29 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
 }
 
 
-@OptIn(ExperimentalLayoutApi::class)
+/** This page's own two controls, under the shared header: the order of the list, and Process. */
 @Composable
 private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.menu) {
     val c = LocalTheme.current.colors
-    val choices = view.getJSONObject("quickControls")
-    val areas = choices.menuObjects("areas")
-    val selectedArea = page?.params?.optString("inboxAreaId").orEmpty()
-    LaunchedEffect(selectedArea, areas.map { it.getString("id") }, idle) {
-        if (idle && selectedArea.isNotEmpty() && areas.none { it.getString("id") == selectedArea }) selectInboxArea("")
-    }
-    // The shared tab header: title with the tool capsule (Search last), then this tab's own controls on the line below.
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(view.getString("title"), style = pageTitleStyle, color = c.text, modifier = Modifier.weight(1f).semantics { heading() }.opensSidebar(model))
-            ToolCapsule {
-                HeaderButton(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), false, null, idle) { openMindSweep() }
-                QuickFindTool(model)
-                HeaderButton(Lucide.MoreHorizontal, t("taskEdit.moreOptions"), false, null, idle) { openDialog("overflow") }
-            }
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        val sort = view.getJSONObject("toolbar").getJSONObject("sort")
+        Row(Modifier.weight(1f, fill = false).clip(Corners.controlShape)
+            .clickable(enabled = idle, role = Role.Button) { openDialog("sort") }
+            .semantics { contentDescription = sort.getString("accessibilityLabel") }
+            .heightIn(min = 48.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(Lucide.ArrowUpDown, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
+            Text(sort.getString("label"), style = rnText(13, 500), color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // The chips keep their natural width; when large text or many areas leave no room, sort and Process wrap below instead of crushing them.
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                for (area in areas) {
-                    val id = area.getString("id")
-                    InboxChoice(area.getString("label"), id == selectedArea, idle) { selectInboxArea(id) }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-            val sort = view.getJSONObject("toolbar").getJSONObject("sort")
-            Row(Modifier.widthIn(max = 144.dp).clip(Corners.controlShape)
-                .clickable(enabled = idle, role = Role.Button) { openDialog("sort") }
-                .semantics { contentDescription = sort.getString("accessibilityLabel") }
-                .heightIn(min = 48.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Icon(Lucide.ArrowUpDown, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
-                Text(sort.getString("label"), style = rnText(13, 500), color = c.secondaryText,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-            view.optJSONObject("process")?.let { process ->
-                val scope = if (selectedArea.isEmpty()) "" else ", " + view.getString("scopeLabel")
-                Text(process.getString("label"), style = rnText(14, 600), color = c.tint, maxLines = 1,
-                    modifier = Modifier.clip(Corners.controlShape)
-                        .clickable(enabled = idle, role = Role.Button) { model.openProcessing() }
-                        .semantics { contentDescription = process.getString("accessibilityLabel") + scope }.padding(horizontal = 8.dp, vertical = 14.dp))
-            }
-            }
+        view.optJSONObject("process")?.let { process ->
+            // Process goes through the whole Inbox, whatever the area lens hides.
+            val scope = if (model.areaFilter?.isDefault != false) "" else ", " + view.getString("scopeLabel")
+            Text(process.getString("label"), style = rnText(14, 600), color = c.tint, maxLines = 1,
+                modifier = Modifier.clip(Corners.controlShape)
+                    .clickable(enabled = idle, role = Role.Button) { model.openProcessing() }
+                    .semantics { contentDescription = process.getString("accessibilityLabel") + scope }.padding(horizontal = 8.dp, vertical = 14.dp))
         }
-    }
-}
-
-@Composable
-private fun InboxChoice(label: String, on: Boolean, enabled: Boolean, choose: () -> Unit) {
-    val c = LocalTheme.current.colors
-    Box(Modifier.heightIn(min = 48.dp).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = choose),
-        contentAlignment = Alignment.Center) {
-        Text(label, style = rnText(14, 500), color = if (on) c.tint else c.secondaryText,
-            modifier = Modifier.clip(Corners.controlShape).then(if (on) Modifier.background(LocalTheme.current.tintWash) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }
 

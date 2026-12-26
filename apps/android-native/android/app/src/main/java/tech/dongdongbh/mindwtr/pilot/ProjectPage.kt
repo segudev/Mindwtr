@@ -232,9 +232,8 @@ private fun ProjectToolbar(model: InboxViewModel, detail: ProjectDetail?, titled
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp).graphicsLayer { alpha = progress() }.clearAndSetSemantics { })
         else Spacer(Modifier.weight(1f))
-        QuickFindButton(model)
         Box(Modifier.testTag("project-actions-menu-button")) {
-            HeaderCircleButton(Lucide.MoreHorizontal, t("projects.actionsLabel"), writable && detail != null && failedAction == null) { projectDetails.openActions() }
+            MoreButton(t("projects.actionsLabel"), writable && detail != null && failedAction == null) { projectDetails.openActions() }
         }
     }
 }

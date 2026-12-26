@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBars
@@ -206,8 +205,9 @@ class MainActivity : ComponentActivity() {
                                             ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Today.name, slides = tabSlides,
                                                 ready = { screenReady() }, Modifier.fillMaxSize().clipToBounds()) {
                                                 key(if (quick) menu.quickView else screen.name) { Column(Modifier.fillMaxSize().background(c.bg)) {
-                                                    // Inbox folds search into their own title rows, so they need no bar above them.
-                                                    if (!projectOpen && screen != Screen.Inbox) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
+                                                    if (!projectOpen) PageHeader(model, t(if (quick) menu.quickLabel else screen.label),
+                                                        { PageIcon(HOME_ICONS.getValue(if (quick) menu.quickView else screen.icon)) },
+                                                        more = if (screen == Screen.Inbox) { { MoreButton(enabled = menu.idle && menu.page != null) { menu.openDialog("overflow") } } } else null)
 
                                                     error?.let { message ->
                                                         FailureBanner(message) {
@@ -331,22 +331,6 @@ private fun InboxViewModel.screenReady(): Boolean = error != null || overlayKey(
 
 
 @Composable
-private fun TopBar(model: InboxViewModel, title: String) {
-    val c = LocalTheme.current.colors
-    // The shared tab header, as on Focus and Inbox: the large title at 16dp, then the area lens and the tool capsule.
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).background(c.bg)
-        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = pageTitleStyle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() }.opensSidebar(model))
-        // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
-        if (model.screen != Screen.Inbox) AreaTrigger(model, compact = true)
-        ToolCapsule { QuickFindTool(model) }
-    }
-}
-
-
-@Composable
 fun HeaderCircleButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     Box(Modifier.size(48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
@@ -450,8 +434,6 @@ private fun captureInset(navigation: Dp): Dp = navigation + CAPTURE_MARGIN + CAP
 
 internal fun rnTabToastBottom(navigation: Dp): Dp = captureInset(navigation) + 12.dp
 
-private fun quickIcon(quick: String) = when (quick) { "review" -> Lucide.ClipboardCheck; "calendar" -> Lucide.Calendar; else -> Lucide.Folder }
-
 /** The one capture button, floating at the bottom trailing corner of a tab. */
 @Composable
 private fun CaptureFab(model: InboxViewModel) {
@@ -475,7 +457,7 @@ private fun TabRail(model: InboxViewModel, adaptive: AdaptiveWindow) {
         RailSlot(2.dp) { TabItem(model, Screen.Today, Lucide.Sun) }
         RailSlot(2.dp) { TabItem(model, Screen.Inbox, Lucide.Inbox) }
         RailSlot(6.dp) { CaptureButton(model) }
-        RailSlot(2.dp) { TabItem(model, Screen.Projects, quickIcon(model.menu.quickView), model.menu.quickLabel) }
+        RailSlot(2.dp) { TabItem(model, Screen.Projects, HOME_ICONS.getValue(model.menu.quickView), model.menu.quickLabel) }
         RailSlot(2.dp) { MenuTab(model) }
     }
 }

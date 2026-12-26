@@ -93,7 +93,6 @@ fun ArchiveList(model: InboxViewModel) = with(model.menu) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchBox(own.optString("search"), row.getString("placeholder"), Modifier.weight(1f)) { search(it) }
                     view.getJSONObject("filters").menuText("buttonLabel")?.let { ActiveFiltersButton(it, idle) { openDialog("filters") } }
-                    OverflowTrigger(enabled = idle) { openDialog("overflow") }
                 }
             }
         }

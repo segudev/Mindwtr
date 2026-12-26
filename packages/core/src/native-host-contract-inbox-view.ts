@@ -1,9 +1,16 @@
 import { selectProcessInboxQueue } from './process-inbox-model';
-import { resolveAreaFilterSelection } from './area-filter';
+import {
+    AREA_FILTER_ALL,
+    AREA_FILTER_NONE,
+    areaFilterSelectionToValue,
+    isAreaFilterSelectionActive,
+    resolveAreaFilterSelection,
+    taskMatchesAreaFilterSelection,
+    type AreaFilterSelection,
+} from './area-filter';
 import { applyListFilterEdit, resolveListFilterState, type ListFilterEdit, type ListFilterState } from './list-filter-state';
 import {
     buildInboxScreenModel,
-    getInboxQuickControls,
     buildStatusListFilterOptions,
     buildStatusListFilterSummary,
     buildStatusListModel,
@@ -119,10 +126,9 @@ export type NativeInboxView = {
         message: string;
         hint: string;
         actionLabel: string | null;
-        action: { filterEdit: ListFilterEdit } | { inboxAreaId: '' } | { capture: { autoRecord: boolean } };
+        action: { filterEdit: ListFilterEdit } | { areaFilter: AreaFilterSelection } | { capture: { autoRecord: boolean } };
     };
 
-    quickControls: ReturnType<typeof getInboxQuickControls>;
     scopeLabel: string;
 
     process: { label: string; accessibilityLabel: string; count: number } | null;
@@ -131,7 +137,6 @@ export type NativeInboxView = {
 };
 
 type InboxViewInput = {
-    inboxAreaId?: string;
     groupBy?: TaskGroupBy;
     filters?: Partial<ListFilterState>;
     filterEdit?: ListFilterEdit;
@@ -144,7 +149,6 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
     const readParams = (input: Record<string, unknown>) => {
         const filters = readFilterState(input.filters);
         if (!filters
-            || (input.inboxAreaId !== undefined && !isText(input.inboxAreaId))
             || (input.groupBy !== undefined && !(TASK_LIST_GROUP_OPTIONS as readonly string[]).includes(input.groupBy as string))
             || (input.collapsedGroupIds !== undefined && !isTextList(input.collapsedGroupIds, 200))
             || (input.filterEdit !== undefined && !isFilterEdit(input.filterEdit))) {
@@ -157,7 +161,6 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
             groupBy: (input.groupBy as TaskGroupBy | undefined) ?? 'none',
             collapsedGroupIds: (input.collapsedGroupIds as string[] | undefined) ?? [],
             filters: nextFilters,
-            inboxAreaId: input.inboxAreaId as string | undefined,
         };
     };
 
@@ -168,12 +171,18 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         const state = useTaskStore.getState();
         const areas = sortAreasForDisplay(state.areas);
 
-        const select = (inboxAreaId: typeof params.inboxAreaId) => selectStatusListTasks({
-            kind: 'inbox', inboxAreaId, tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
-            resolvedAreaFilter: resolveAreaFilterSelection(state.settings.filters, areas),
-            areaById: new Map(areas.map((area) => [area.id, area])),
+        const areaFilter = resolveAreaFilterSelection(state.settings.filters, areas);
+        const areaFilterOn = isAreaFilterSelectionActive(areaFilter);
+        const areaById = new Map(areas.map((area) => [area.id, area]));
+        const projectById = new Map(state.projects.map((project) => [project.id, project]));
+
+        const allTasks = selectStatusListTasks({
+            kind: 'inbox', tasks: state.tasks, projects: state.projects, allProjects: state._allProjects, resolvedAreaFilter: areaFilter, areaById,
         });
-        const tasks = select(params.inboxAreaId);
+        const tasks = areaFilterOn ? allTasks.filter((task) => taskMatchesAreaFilterSelection(task, areaFilter, projectById, areaById)) : allTasks;
+        // An Inbox that only looks empty because of the area filter says so, and offers to lift it.
+        const hiddenByArea = tasks.length === 0 && allTasks.length > 0;
+        const soleArea = areaFilterSelectionToValue(areaFilter);
         const options = buildStatusListFilterOptions({ kind: 'inbox', tasks, allProjects: state._allProjects, areas: state.areas, settings: state.settings, t });
         const resolved = resolveListFilterState(params.filters, { visibility: options.visibility, t });
         const list = {
@@ -182,18 +191,19 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
             collapsedGroupIds: new Set(params.collapsedGroupIds), t, now,
         } as const;
         const model = buildStatusListModel(list);
-        const hides = resolved.hasActive || !!params.inboxAreaId || params.collapsedGroupIds.length > 0;
+        const hides = resolved.hasActive || areaFilterOn || params.collapsedGroupIds.length > 0;
         const all = hides ? buildStatusListModel({
-            ...list, tasks: select(undefined), criteria: {}, searchQuery: '', collapsedGroupIds: new Set<string>(),
+            ...list, tasks: allTasks, criteria: {}, searchQuery: '', collapsedGroupIds: new Set<string>(),
         }).items : model.items;
         const summary = buildStatusListFilterSummary({
             kind: 'inbox', chips: resolved.chips, activeCount: resolved.activeCount, hasActive: resolved.hasActive,
-            includeArchivedProjects: false, inboxAreaName: params.inboxAreaId ? areas.find(area => area.id === params.inboxAreaId)?.name : undefined, settings: state.settings, t,
+            includeArchivedProjects: false, hiddenByArea, settings: state.settings, t,
         });
         const allProjects = state._allProjects;
         return {
             model, all, resolved, options, summary,
-            quickControls: getInboxQuickControls(state.areas, state.settings, t),
+            hiddenByArea,
+            areaId: soleArea === AREA_FILTER_ALL || soleArea === AREA_FILTER_NONE ? undefined : soleArea,
             screen: buildInboxScreenModel({ count: selectProcessInboxQueue(state.tasks, state.projects, now).length, settings: state.settings, t }),
             header: getTaskListHeaderText({
                 sortByLabel: model.sortByLabel, groupByLabel: model.groupByLabel,
@@ -210,7 +220,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         if (cache?.key !== key) cache = { key, value: compute(params, now) };
         const data = cache.value;
         return {
-            revision: `${base}:${paramsKey(['inbox', params.groupBy, params.collapsedGroupIds, data.resolved.state, ...(params.inboxAreaId ? [params.inboxAreaId] : [])])}`,
+            revision: `${base}:${paramsKey(['inbox', params.groupBy, params.collapsedGroupIds, data.resolved.state])}`,
             now,
             data,
         };
@@ -241,7 +251,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
                     drag: deps.drops.status('inbox', built.revision, params.groupBy, model.sortBy, model.items,
-                        { all: built.data.all, readOnly: built.data.readOnly, areaId: params.inboxAreaId || undefined }),
+                        { all: built.data.all, readOnly: built.data.readOnly, areaId: built.data.areaId }),
                     total: model.items.length,
                     title: screen.title,
                     items: windowItems.map((item): NativeInboxItem => (item.type === 'section'
@@ -283,9 +293,9 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
                     hasActiveFilters: summary.hasActive,
                     empty: {
                         ...summary.empty,
-                        action: resolved.hasActive ? { filterEdit: { type: 'clear' as const } } : params.inboxAreaId ? { inboxAreaId: '' } : { capture: { autoRecord: screen.autoRecord } },
+                        action: resolved.hasActive ? { filterEdit: { type: 'clear' as const } } : built.data.hiddenByArea
+                            ? { areaFilter: { included: [], excluded: [] } } : { capture: { autoRecord: screen.autoRecord } },
                     },
-                    quickControls: built.data.quickControls,
                     scopeLabel: screen.scopeLabel,
                     process: screen.process,
                     mindSweep: { ...screen.mindSweep, accessibilityLabel: screen.mindSweep.label },

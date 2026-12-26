@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -119,11 +118,6 @@ internal fun ThingsList(
         PullToSync(model, Modifier.fillMaxSize()) {
             DragList(model, shown?.let { dragSource(it, name) }, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = (if (screen == null) 16.dp + LocalDockInset.current else PlusRoom) + bulkRoom(model)), before = {
                 if (shown == null) return@DragList
-                // On a tab, the top bar carries the title.
-                if (screen != null) item(key = "title") {
-                    Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
-                }
                 if (rows.isEmpty() && projects.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }
             }, after = {
                 if (shown != null && shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
@@ -151,17 +145,6 @@ internal fun ThingsList(
             }
         }
         BulkBar(model)
-    }
-}
-
-@Composable
-internal fun ThingsMenuTools(model: InboxViewModel) = with(model.menu) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), model.failedAction == null) { closeScreen() }
-        Spacer(Modifier.weight(1f))
-        QuickFindButton(model)
-        if (screen == MenuScreen.Area) OverflowTrigger(plain = true, enabled = idle && page?.view?.isNull("area") == false) { openDialog("areaActions") }
-        else AreaTrigger(model, compact = true)
     }
 }
 

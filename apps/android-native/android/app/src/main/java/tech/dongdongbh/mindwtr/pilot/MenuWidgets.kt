@@ -117,17 +117,26 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
             else -> Column(Modifier.fillMaxSize()) {
                 val list = menu.list
 
-                val title = when (screen) {
-                    MenuScreen.Settings -> menu.settings.title
-
-                    MenuScreen.WidgetList -> menu.page?.view?.menuText("title").orEmpty()
+                val area = menu.page?.takeIf { list == "area" }?.view?.optJSONObject("area")
+                val settingsPage = screen == MenuScreen.Settings && menu.settings.screen != "main"
+                val title = when {
+                    settingsPage -> menu.settings.title
+                    screen == MenuScreen.Area -> area?.getString("name").orEmpty()
+                    screen == MenuScreen.WidgetList -> menu.page?.view?.menuText("title").orEmpty()
                     else -> t(screen.title)
                 }
-                if (list in THINGS_LISTS) ThingsMenuTools(model)
-                else if (screen != MenuScreen.Projects || openProjectId == null) MenuHeader(title, enabled = failedAction == null, onBack = menu::closeScreen,
-                    area = if (showsAreaFilter(screen)) model else null,
-
-                    right = if (list == "done" || list == "someday") { { OverflowTrigger(plain = true, enabled = menu.idle) { menu.openDialog("overflow") } } } else null)
+                val icon = screen.icon?.takeUnless { settingsPage }?.let(HOME_ICONS::getValue)
+                val overflow = when (list) {
+                    "done", "someday" -> "overflow"
+                    // Only the archived tasks can be sorted, grouped and filtered, and only when there are some.
+                    "archive" -> "overflow".takeIf { menu.page?.view?.isNull("search") == false }
+                    "area" -> "areaActions"
+                    else -> null
+                }
+                if (screen != MenuScreen.Projects || openProjectId == null) PageHeader(model, title,
+                    if (area != null) { { AreaIcon(area, 24.dp) } } else icon?.let { { PageIcon(it) } },
+                    onBack = menu::closeScreen, lens = showsAreaFilter(screen),
+                    more = overflow?.let { kind -> { MoreButton(enabled = menu.idle && (kind != "areaActions" || area != null)) { menu.openDialog(kind) } } })
                 error?.let { message ->
                     FailureBanner(message) {
                         if (failedAction == null) RetryButton({ menu.retryRead() }, !busy, "read-retry")
@@ -186,32 +195,6 @@ fun QuickList(model: InboxViewModel, modifier: Modifier) = with(model) {
             "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
             "calendar" -> CalendarList(model)
         }
-    }
-}
-
-
-@Composable
-fun MenuHeader(title: String, enabled: Boolean, onBack: () -> Unit, area: InboxViewModel? = null, right: (@Composable () -> Unit)? = null) {
-    val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().height(60.dp).background(c.bg).padding(start = 4.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), enabled, onBack)
-        Text(title, style = rnText(21, 650, 27, -0.4f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp).semantics { heading() })
-        area?.let { QuickFindButton(it); AreaTrigger(it, compact = true) }
-        right?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { it() } }
-    }
-}
-
-
-@Composable
-fun OverflowTrigger(plain: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val shape = Corners.controlShape
-    val label = t("taskEdit.moreOptions")
-    Box(Modifier.size(44.dp).clip(shape).then(if (plain) Modifier else Modifier.background(c.filterBg).rnBorder(1.dp, c.border, shape))
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Icon(Lucide.MoreHorizontal, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -570,10 +553,11 @@ private fun OverflowFor(model: InboxViewModel, view: JSONObject, open: JSONObjec
             val sortMenu = controls.getJSONObject("sort")
             val groupMenu = controls.getJSONObject("group")
             val filters = view.getJSONObject("filters")
-            OverflowSheet(model, t("taskEdit.moreOptions"), listOf(
+            OverflowSheet(model, t("taskEdit.moreOptions"), listOfNotNull(
                 OverflowAction(t("filters.label"), Lucide.SlidersHorizontal, selected = filters.getBoolean("hasActive") || view.optBoolean("includeArchivedProjects")) { openDialog("filters") },
                 OverflowAction(sortMenu.getString("title"), Lucide.ArrowUpDown, "${sortMenu.getString("title")}: ${sortMenu.getString("label")}", sortMenu.getString("label")) { openDialog("sort") },
                 OverflowAction(groupMenu.getString("title"), Lucide.Folder, "${groupMenu.getString("title")}: ${groupMenu.getString("label")}", groupMenu.getString("label")) { openDialog("group") },
+                view.optJSONObject("mindSweep")?.let { sweep -> OverflowAction(sweep.getString("label"), Lucide.Brain) { openMindSweep() } },
             ))
         }
     }

@@ -67,7 +67,7 @@ data class TaskRow(
     val focusBlockedLabel: String? = null,
 )
 
-enum class Screen(val label: String) { Today("things.agenda"), Inbox("tab.inbox"), Projects("nav.projects") }
+enum class Screen(val label: String, val icon: String) { Today("things.agenda", "today"), Inbox("things.inbox", "inbox"), Projects("nav.projects", "projects") }
 
 
 data class FailedAction(
@@ -1661,7 +1661,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val things = menu.list?.takeIf { it in THINGS_LISTS && projectId == null }
             ?.let { if (it == "area") "area:${menu.own("area").getString("id")}" else it }
         val initialProps = projectId?.let { id -> JSONObject().put("projectId", id).apply { sectionId?.let { put("sectionId", it) } } }
-            ?: menu.own("inbox").menuText("inboxAreaId")?.takeIf { menu.list == "inbox" }?.let { JSONObject().put("areaId", it) }
+            ?: areaFilter?.soleArea?.takeIf { menu.list == "inbox" }?.let { JSONObject().put("areaId", it) }
         perform { runtime ->
             val view = if (things != null) runtime.menuRead("thingsCapture", JSONObject().put("list", things).toString())
                 else runtime.openQuickCapture(initialProps)

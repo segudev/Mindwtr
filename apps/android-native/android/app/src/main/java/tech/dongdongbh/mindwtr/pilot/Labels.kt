@@ -20,7 +20,7 @@ val LABEL_KEYS = listOf(
     "projects.icon", "projects.iconPickerTitle", "areas.iconPickerTitle", "iconPicker.icons", "iconPicker.emoji", "iconPicker.typeEmoji",
     "calendar.prevMonth", "calendar.nextMonth", "calendar.time", "quickDate.today", "quickDate.tomorrow", "quickDate.nextWeek",
     "calendar.date", "taskEdit.addItem", "taskEdit.remindMe", "taskEdit.repeat", "taskEdit.areaReplacesProject",
-    "tab.inbox", "tab.next", "nav.projects", "nav.pinnedProjects",
+    "tab.next", "nav.projects", "nav.pinnedProjects",
     "savedFilters.saveTitle", "savedFilters.namePlaceholder", "savedFilters.moveEarlier", "savedFilters.moveLater",
     "nav.addTask", "quickAdd.inputLabel", "quickAdd.bulkImportTextFile", "quickAdd.bulkImportTextFileLabel", "common.more", "common.retry", "common.done", "common.edit", "common.back",
     "agenda.laterToday",
@@ -71,7 +71,7 @@ val LABEL_KEYS = listOf(
     "agenda.addToFocus", "agenda.removeFromFocus", "agenda.focusWhenAvailable", "projects.addToFocus", "projects.removeFromFocus",
     "task.aria.changeStatus", "task.aria.changeStatusHint",
     "projects.addPlaceholder", "projects.add", "projects.areaFilter", "agenda.reviewDueProjects", "common.open",
-    "agenda.collapseOtherSections", "agenda.expandOtherSections", "status.active", "status.archived",
+    "status.active", "status.archived",
 
     "search.title", "search.placeholder", "filters.label", "search.saveSearch", "search.saveSearchPrompt", "search.helpOperators",
     "search.showingFirst", "search.hiddenCompletedMatches", "search.noResults",
@@ -80,13 +80,13 @@ val LABEL_KEYS = listOf(
     "inbox.processButton", "projects.allAreas", "common.loading", "taskEdit.projectLabel",
 
     "settings.syncBadgeSyncing", "settings.syncBadgeHealthy", "settings.syncBadgeWarning",
-    "waiting.title", "someday.title", "nav.reference", "nav.history", "taskEdit.moreOptions", "common.search",
+    "waiting.title", "nav.reference", "things.logbook", "nav.trash", "nav.settings", "taskEdit.moreOptions", "common.search",
     "filters.excluded", "filters.remove", "filters.clear", "filters.active", "filters.contexts", "filters.projects", "filters.timeEstimate",
     "filters.taskDates", "filters.anyTime", "filters.datePreset.overdue", "filters.datePreset.today", "filters.datePreset.next_7_days", "filters.datePreset.overdue_next_7_days",
     "filters.datePreset.next_14_days", "filters.datePreset.next_30_days", "filters.datePreset.upcoming",
     "filters.more", "filters.priority", "bulk.selected", "viewSections.add", "viewSections.addTask", "viewSections.nameHint", "viewSections.namePlaceholder", "common.all",
 
-    "contexts.title", "trash.title", "nav.review", "projects.title", "tab.review", "nav.contexts", "nav.done", "common.delete", "task.aria.delete",
+    "contexts.title", "nav.review", "projects.title", "tab.review", "nav.contexts", "nav.done", "common.delete", "task.aria.delete",
     "common.noMatches", "review.markReviewed", "review.markReviewedDone", "review.advanceWeek", "task.select", "task.deselect",
 
     "nav.calendar", "nav.board", "filters.contextMatchMode", "filters.tagMatchMode", "filters.matchAny", "bulk.moveTo", "bulk.addTag",

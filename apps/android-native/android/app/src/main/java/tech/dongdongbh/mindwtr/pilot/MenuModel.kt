@@ -56,13 +56,14 @@ internal val PLUS_LISTS = setOf("upcoming", "anytime", "area", "someday")
 val BULK_LISTS = THINGS_LISTS + setOf("inbox", "waiting", "someday", "done")
 
 
-enum class MenuScreen(val title: String) {
-    Upcoming("things.calendar"), Anytime("things.anytime"), Area("things.area"),
-    Waiting("waiting.title"), Someday("someday.title"), History("nav.history"),
-    Trash("trash.title"), Review("nav.review"), Projects("projects.title"), Weekly("nav.review"), Daily("nav.review"),
-    Calendar("nav.calendar"), Settings("settings.title"),
+/** A page's [title] and [icon] are the ones core's sidebar model gives its row, so a page is named like the row that opens it. */
+enum class MenuScreen(val title: String, val icon: String? = null) {
+    Upcoming("things.calendar", "upcoming"), Anytime("things.anytime", "anytime"), Area("things.area"),
+    Waiting("waiting.title", "waiting"), Someday("things.someday", "someday"), History("things.logbook", "logbook"),
+    Trash("nav.trash", "trash"), Review("nav.review", "review"), Projects("nav.projects", "projects"), Weekly("nav.review"), Daily("nav.review"),
+    Calendar("nav.calendar", "calendar"), Settings("nav.settings", "settings"),
 
-    MindSweep("mindSweep.title"), SavedSearch("search.title"), WidgetList("search.noResults"),
+    MindSweep("mindSweep.title"), SavedSearch("search.title", "search"), WidgetList("search.noResults"),
 }
 
 
@@ -509,7 +510,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             "someday" -> kept(listOf("sortBy", "groupBy", "showDetails", "filters")).put("projectsInSections", true)
             "done" -> ListViewState.read(prefs, DONE_VIEW_KEY).into(kept(listOf("filters"))).put("collapsedGroupIds", GroupCollapse.all(prefs, "done", 200))
 
-            "inbox" -> kept(listOf("groupBy", "filters", "inboxAreaId")).put("collapsedGroupIds", GroupCollapse.axis(prefs, "inbox", own.optString("groupBy", "none"), 200))
+            "inbox" -> kept(listOf("groupBy", "filters")).put("collapsedGroupIds", GroupCollapse.axis(prefs, "inbox", own.optString("groupBy", "none"), 200))
 
 
             "archive" -> ListViewState.read(prefs, ARCHIVED_VIEW_KEY).into(kept(listOf("segment", "filters")))
@@ -806,13 +807,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         reload()
     }
 
-
-    fun selectInboxArea(id: String) {
-        if (list != "inbox" || !idle) return
-        endBulk("inbox")
-        editOwn("inbox") { if (id.isEmpty()) remove("inboxAreaId") else put("inboxAreaId", id) }
-        reload(fresh = true)
-    }
 
     fun sort(value: String) {
         when (val list = list ?: return) {

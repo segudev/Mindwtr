@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -161,20 +162,26 @@ private fun HomeHeading(label: String) {
         modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 4.dp).semantics { heading() })
 }
 
+/** An area's own icon in its color, or a dot of that color. */
+@Composable
+internal fun AreaIcon(area: JSONObject, size: Dp) {
+    val theme = LocalTheme.current
+    val color = theme.identityColorOrNull(area.menuText("color")) ?: theme.colors.secondaryText
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        ItemIcon(area.menuText("icon"), color, size) { Box(Modifier.size(size * 0.4f).background(color, CircleShape)) }
+    }
+}
+
 @Composable
 private fun HomeAreaHeading(model: InboxViewModel, area: HomeArea, open: Boolean, toggle: () -> Unit) {
-    val theme = LocalTheme.current
-    val c = theme.colors
+    val c = LocalTheme.current.colors
     val name = area.json.getString("name")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clip(Corners.controlShape)
             .clickable(enabled = model.menu.idle, role = Role.Button) { model.menu.openArea(area.id) }.semantics { heading() }.dragActions()
             .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val color = theme.identityColorOrNull(area.json.menuText("color")) ?: c.secondaryText
-            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                ItemIcon(area.json.menuText("icon"), color, 20.dp) { Box(Modifier.size(8.dp).background(color, CircleShape)) }
-            }
+            AreaIcon(area.json, 20.dp)
             Text(name, style = rnText(16, 650, 22), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (area.projects.isNotEmpty()) FoldButton(open, name, toggle)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.triStateToggleable
@@ -66,35 +65,32 @@ data class AreaFilter(val label: String, val summary: String, val options: List<
 
 
 @Composable
-fun AreaTrigger(model: InboxViewModel, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun AreaTrigger(model: InboxViewModel, modifier: Modifier = Modifier) {
     val filter = model.areaFilter ?: return
-    // Compact keeps the bare lens only while it filters nothing; a narrowed lens names what it shows.
-    val named = !compact || !filter.isDefault
     val theme = LocalTheme.current
     val c = theme.colors
     val spoken = "${t("projects.areaFilter")}: ${filter.summary}"
     val sole = filter.soleArea?.let { id -> filter.options.firstOrNull { it.id == id } }
     val soleColor = sole?.let { theme.identityColorOrNull(it.color) }
-    val shape = Corners.controlShape
     val fill = when {
         sole != null -> (soleColor ?: c.tint).copy(alpha = 0.14f)
         filter.isDefault -> c.filterBg
         else -> theme.tintWash
     }
     LongPressHint(spoken) { hint -> Row(
-        modifier.widthIn(max = 180.dp).heightIn(min = 48.dp).combinedClickable(role = Role.Button, onLongClick = hint) { model.showAreaSheet(true) }
+        modifier.heightIn(min = 48.dp).combinedClickable(role = Role.Button, onLongClick = hint) { model.showAreaSheet(true) }
             .semantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.height(if (compact) 40.dp else 34.dp).clip(shape).background(fill).padding(start = if (compact) 9.dp else 6.dp, end = 10.dp),
+        Row(Modifier.height(38.dp).clip(CircleShape).background(fill).padding(start = 9.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(22.dp).clip(shape).background(c.cardBg), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(22.dp).clip(CircleShape).background(c.cardBg), contentAlignment = Alignment.Center) {
                 if (sole != null) ItemIcon(sole.icon, soleColor ?: c.text, 15.dp) { AreaDots(listOf(soleColor ?: c.secondaryText)) }
                 else AreaDots(filter.areas.filter { filter.isDefault || it.state == "included" }
                     .map { theme.identityColorOrNull(it.color) ?: c.secondaryText }.ifEmpty { listOf(c.secondaryText) })
             }
-            if (named) Text(if (filter.isDefault) t("projects.allAreas") else filter.label, style = rnText(14, 600, 18),
-                color = if (filter.isDefault) c.secondaryText else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // The bare lens filters nothing; a narrowed one names what it shows.
+            if (!filter.isDefault) Text(filter.label, style = rnText(14, 600, 18), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
             Icon(Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
         }

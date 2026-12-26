@@ -368,6 +368,7 @@ fun TextStyle.compact(density: Density): TextStyle {
 
 internal val editorTitleStyle = rnText(23, 600, 30, -0.45f)
 internal val pageTitleStyle = rnText(30, 700, 38, -0.75f)
+internal val pageHeaderStyle = rnText(24, 700, 31, -0.5f)
 internal val sectionLabelStyle = rnText(15, 600, 21, -0.15f)
 internal val taskTitleStyle = rnText(16, 450, 22, -0.1f)
 

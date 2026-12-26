@@ -157,16 +157,6 @@ internal class QuickFindResults {
 }
 
 @Composable
-internal fun QuickFindButton(model: InboxViewModel) {
-    HeaderCircleButton(Lucide.Search, t("things.search"), model.menu.idle, model.quickFind::open)
-}
-
-@Composable
-internal fun QuickFindTool(model: InboxViewModel) {
-    HeaderButton(Lucide.Search, t("things.search"), false, null, model.menu.idle, model.quickFind::open)
-}
-
-@Composable
 internal fun QuickFindOverlay(model: InboxViewModel) {
     val find = model.quickFind
     val query = find.query ?: return

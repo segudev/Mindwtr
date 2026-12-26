@@ -1,8 +1,5 @@
 package tech.dongdongbh.mindwtr.pilot
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.BasicText
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.max
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +54,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -84,62 +79,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import kotlin.math.roundToInt
-
-
-// Focus's one toolbar beside the date: the area lens, then filters and search in a single capsule, and the rarer view
-// choices (view options, folding the other sections) behind one More button.
-@Composable
-fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, othersOpen: Boolean, toggleOthers: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val header = controls.getJSONObject("header")
-    val viewOptions = header.getJSONObject("viewOptions")
-    val filters = header.getJSONObject("filters")
-    val enabled = model.writable && model.failedAction == null
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        AreaTrigger(model, compact = true)
-        ToolCapsule {
-            HeaderButton(Lucide.SlidersHorizontal, filters.getString("label"), filters.getBoolean("active"), filters.menuText("badge"), enabled) {
-                model.menu.focusControls.open("filters")
-            }
-            QuickFindTool(model)
-            var more by remember { mutableStateOf(false) }
-            Box {
-                HeaderButton(Lucide.MoreHorizontal, t("common.more"), viewOptions.getBoolean("active") || model.focusView.showDetails || !othersOpen, null, true) { more = true }
-                androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(viewOptions.getString("label")) }, enabled = enabled,
-                        leadingIcon = { Icon(Lucide.Settings2, null, modifier = Modifier.size(18.dp)) },
-                        onClick = { more = false; model.menu.focusControls.open("view") })
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(t(if (othersOpen) "agenda.collapseOtherSections" else "agenda.expandOtherSections")) },
-                        enabled = others > 0, leadingIcon = { Icon(if (othersOpen) Lucide.ChevronsUp else Lucide.ChevronsDown, null, modifier = Modifier.size(18.dp)) },
-                        onClick = { more = false; toggleOthers() })
-                }
-            }
-        }
-    }
-}
-
-/** Every tab header's icon tools in one capsule, Search last, so the same controls sit in the same place on each tab. */
-@Composable
-internal fun ToolCapsule(content: @Composable RowScope.() -> Unit) {
-    val c = LocalTheme.current.colors
-    Row(Modifier.height(40.dp).clip(Corners.controlShape).background(c.filterBg).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
-}
-
-@Composable
-internal fun HeaderButton(icon: ImageVector, label: String, tinted: Boolean, badge: String?, enabled: Boolean, action: () -> Unit) = LongPressHint(label) { hint ->
-    val c = LocalTheme.current.colors
-    Box(Modifier.size(40.dp).clip(CircleShape)
-        .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
-        .combinedClickable(enabled = enabled, onLongClick = hint, onClick = action), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = if (tinted) c.tint else c.secondaryText, modifier = Modifier.size(18.dp))
-        badge?.let {
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).widthIn(min = 16.dp).height(16.dp).clip(CircleShape).background(c.tint)
-                .padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
-                Text(it, style = rnText(10, 700), color = c.onTint)
-            }
-        }
-    }
-}
 
 
 @Composable
@@ -649,21 +588,4 @@ internal fun FocusSectionIcon(key: String) {
         else -> return
     }
     Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
-}
-
-
-// Core's date line, split at the first comma: the weekday large, the rest of the date below it.
-@Composable
-internal fun FocusDateLabel(label: String, modifier: Modifier = Modifier) {
-    val c = LocalTheme.current.colors
-    val cut = label.indexOf(',')
-    val head = if (cut > 0) label.substring(0, cut) else label
-    val rest = if (cut > 0) label.substring(cut + 1).trim() else ""
-    Column(modifier) {
-        // The toolbar shares the row, so long weekdays, narrow phones and large font scales shrink the title to one line instead of breaking it.
-        BasicText(head, style = pageTitleStyle.copy(color = c.text), maxLines = 1, softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = pageTitleStyle.fontSize))
-        if (rest.isNotEmpty()) BasicText(rest, style = rnText(14, 400, 20).copy(color = c.secondaryText), maxLines = 1, softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp))
-    }
 }
