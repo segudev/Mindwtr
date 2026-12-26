@@ -819,9 +819,6 @@ class CoreHost(
         callLong("backgroundSync", trigger, stored)
 
 
-    fun pullSync(): JSONObject = callLong("pullSync")
-
-
     fun syncCommand(name: String, json: String): JSONObject = callLong("menuCommand", name, json)
 
 

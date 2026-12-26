@@ -776,7 +776,6 @@ export const en: Record<string, string> = {
         'things.quit': 'Quit',
         'things.closeTitle': 'Close Mindwtr QA?',
         'things.closeDetail': 'Hide the window to keep Mindwtr QA running in the menu bar.',
-        'things.sync': 'Sync',
         'things.title': 'Title',
         'things.empty': 'No to-dos',
         'things.noResults': 'No results',

@@ -99,7 +99,7 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
     var adding by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = adding && model.failedAction == null) { adding = false }
     val entries = remember(content, folded) { content?.let { homeEntries(it, folded) }.orEmpty() }
-    PullToSync(model, modifier) {
+    PullToFind(model, modifier) {
         DragList(model, home?.let { DragSource(it.view, it.revision, "projects", manual = true, cross = true) }, entries, Modifier.fillMaxSize().imePadding(),
             PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp + windowNavigationBottom()), scroll, before = {
             if (home == null || content == null) return@DragList

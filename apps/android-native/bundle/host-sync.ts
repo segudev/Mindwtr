@@ -24,14 +24,12 @@ import {
     generateUUID,
     getInMemorySyncChangeFingerprint,
     getSettingsSyncBadge,
-    getSyncConflictCount,
     isLikelyOfflineSyncError,
     nameNotifyListener,
     normalizeExternalCalendarColor,
     readSyncLocationScope,
     resolveBackend,
     resolveSyncBadgeState,
-    runManualPullSync,
     sanitizeLogMessage,
     setSha256HexProvider,
     shouldScheduleMobileBackgroundSync,
@@ -609,26 +607,10 @@ export const createNativeSync = (bindings: NativeSyncBindings) => {
         bindings.emit({ type: 'toast', title: t('settings.syncBadgeWarning'), message: t(key), tone: 'warning', durationMs: 5200, action: t('common.open'), open: 'sync' });
     };
 
-    const pullSync = async () => {
-        const outcome = await runManualPullSync({
-            getConfigurationStatus: () => service.getMobileSyncConfigurationStatus(),
-            getActivityState: () => service.getMobileSyncActivityState(),
-            performSync: () => performSync(undefined, { manual: true }),
-            isLikelyOfflineSyncError,
-            getSyncConflictCount,
-            t: bindings.translate,
-        });
-        await logLine('info', 'Native Android pull to sync', { scope: 'sync', force: true, extra: {
-            releaseCheck: 'v1.3.8/native-pull-sync', outcome: outcome.indicator, toast: outcome.toast ? 'yes' : 'no',
-        } });
-        return outcome;
-    };
-
     return {
         encryptionState,
         encryptionService: transitions,
         settingsHost,
-        pullSync,
         attachmentsHost: attachments?.contractHost ?? null,
         prepareAttachmentAvailableDetailed: attachments?.prepareAttachmentAvailableDetailed ?? null,
 

@@ -1470,33 +1470,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    var pullSync by mutableStateOf("idle"); private set
-    private var pullRunning = false
-    private var pullShown = 0
-
-
-    fun pullToSync() {
-        val runtime = host ?: return
-        if (pullRunning) return
-        pullRunning = true
-        pullSync = "syncing"
-        val mine = ++pullShown
-        Thread({
-            val outcome = runCatching { runtime.pullSync() }.getOrElse { failure ->
-                Log.w(CoreHost.TAG, "Pull to sync failed ${failureForLog(failure)}")
-                pullSyncFailure(t("settings.lastSyncError"), failure)
-            }
-            ui {
-                pullRunning = false
-                val indicator = outcome.optString("indicator", "error")
-                pullSync = if (indicator == "idle") "idle" else indicator
-                if (indicator != "idle") main.postDelayed({ if (mine == pullShown && !pullRunning) pullSync = "idle" }, 900)
-                outcome.optJSONObject("toast")?.let { showToast(it) }
-            }
-        }, "mindwtr-pull-sync").start()
-    }
-
-
     fun openDestination(task: TaskRow) {
         statusMenu = null
         destinationFor = task

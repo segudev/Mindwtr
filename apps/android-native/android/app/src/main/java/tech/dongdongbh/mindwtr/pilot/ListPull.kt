@@ -30,16 +30,14 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import org.json.JSONObject
 
 
-internal enum class PullStage { Idle, Cancel, Find, Sync }
+internal enum class PullStage { Idle, Cancel, Find }
 
 internal class ListPull(
     private val findAt: Float,
-    private val syncAt: Float,
     private val threshold: () -> Unit,
-    private val release: (PullStage) -> Unit,
+    private val release: () -> Unit,
 ) : NestedScrollConnection {
     private var distance = 0f
     var stage by mutableStateOf(PullStage.Idle)
@@ -49,12 +47,11 @@ internal class ListPull(
         val consumed = delta.coerceAtLeast(-distance)
         distance += consumed
         val next = when {
-            distance >= syncAt -> PullStage.Sync
             distance >= findAt -> PullStage.Find
             distance > 0f -> PullStage.Cancel
             else -> PullStage.Idle
         }
-        if (next != stage && (next == PullStage.Find || next == PullStage.Sync)) threshold()
+        if (next != stage && next == PullStage.Find) threshold()
         stage = next
         return Offset(0f, consumed)
     }
@@ -69,42 +66,30 @@ internal class ListPull(
         val action = stage
         distance = 0f
         stage = PullStage.Idle
-        if (action == PullStage.Find || action == PullStage.Sync) release(action)
+        if (action == PullStage.Find) release()
         return if (action != PullStage.Idle && available.y > 0f) Velocity(0f, available.y) else Velocity.Zero
     }
 }
 
+/** Pulling a list down opens Quick Find, and does nothing while Quick Find cannot open. */
 @Composable
-fun PullToSync(model: InboxViewModel, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+fun PullToFind(model: InboxViewModel, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     val c = LocalTheme.current.colors
-    val state = model.pullSync
     val view = LocalView.current
     val density = LocalDensity.current
     val find = model.menu.idle && model.menu.page?.bulk == null && model.menu.projectBulk == null
-    val pull = remember(model, view, density, find, model.menu.list, model.openProjectId) {
-        with(density) {
-            ListPull(if (find) 64.dp.toPx() else Float.POSITIVE_INFINITY, 160.dp.toPx(), { view.haptic(Haptic.Threshold) }) {
-                if (it == PullStage.Find) model.quickFind.open() else model.pullToSync()
-            }
-        }
+    val pull = remember(model, view, density, model.menu.list, model.openProjectId) {
+        ListPull(with(density) { 64.dp.toPx() }, { view.haptic(Haptic.Threshold) }) { model.quickFind.open() }
     }
     val search = t("things.search")
-    val sync = t("things.sync")
-    val actions = buildList {
-        if (find) add(CustomAccessibilityAction(search) { model.quickFind.open(); true })
-        if (state != "syncing") add(CustomAccessibilityAction(sync) { model.pullToSync(); true })
-    }
-    Box(modifier.nestedScroll(pull).semantics { customActions = actions }) {
+    val pulls = if (find) Modifier.nestedScroll(pull).semantics {
+        customActions = listOf(CustomAccessibilityAction(search) { model.quickFind.open(); true })
+    } else Modifier
+    Box(modifier.then(pulls)) {
         content()
-        if (state != "idle") Box(Modifier.align(Alignment.TopCenter).size(112.dp, 4.dp).clip(Corners.controlShape)
-            .background(when (state) { "error" -> c.danger; "success" -> c.success; else -> c.tint }))
         val stage = pull.stage
-        if (stage != PullStage.Idle) {
-            val (icon, label) = when (stage) {
-                PullStage.Find -> Lucide.Search to search
-                PullStage.Sync -> Lucide.RefreshCw to if (state == "syncing") t("settings.syncBadgeSyncing") else sync
-                else -> Lucide.X to t("common.cancel")
-            }
+        if (find && stage != PullStage.Idle) {
+            val (icon, label) = if (stage == PullStage.Find) Lucide.Search to search else Lucide.X to t("common.cancel")
             val shape = Corners.floatingShape
             Row(Modifier.align(Alignment.TopCenter).padding(8.dp).clip(shape).background(c.cardBg)
                 .rnBorder(1.dp, c.border, shape).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -123,7 +108,3 @@ fun PullToRead(modifier: Modifier, read: (done: () -> Unit) -> Unit, content: @C
     var reading by remember { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = reading, onRefresh = { reading = true; read { reading = false } }, modifier = modifier, content = content)
 }
-
-
-internal fun pullSyncFailure(title: String, failure: Throwable): JSONObject = JSONObject().put("indicator", "error").put("toast",
-    JSONObject().put("title", title).put("message", failure.message?.takeIf { it.isNotBlank() } ?: title).put("tone", "error").put("durationMs", 5200))

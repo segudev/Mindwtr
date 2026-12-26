@@ -190,7 +190,7 @@ fun ProjectsTab(model: InboxViewModel, modifier: Modifier) {
     ReadAgainAt(model.project?.takeIf { model.openProjectId != null }?.let { open -> clockReadAt(open.items.map { (it as? DetailTask)?.row }) }) {
         model.refreshProjects()
     }
-    if (model.openProjectId == null) PullToSync(model, modifier) { ProjectList(model, Modifier.fillMaxSize()) }
+    if (model.openProjectId == null) PullToFind(model, modifier) { ProjectList(model, Modifier.fillMaxSize()) }
     else ProjectPage(model, modifier)
 }
 

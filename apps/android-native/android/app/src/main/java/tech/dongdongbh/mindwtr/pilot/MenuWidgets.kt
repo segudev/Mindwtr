@@ -150,12 +150,12 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         "area" -> AreaPage(model, Modifier.fillMaxSize())
                         "upcoming" -> UpcomingList(model, Modifier.fillMaxSize())
                         "anytime" -> AnytimeList(model, Modifier.fillMaxSize())
-                        "waiting" -> PullToSync(model, Modifier.fillMaxSize()) { WaitingList(model) }
-                        "someday" -> PullToSync(model, Modifier.fillMaxSize()) { SomedayList(model) }
+                        "waiting" -> PullToFind(model, Modifier.fillMaxSize()) { WaitingList(model) }
+                        "someday" -> PullToFind(model, Modifier.fillMaxSize()) { SomedayList(model) }
                         "done" -> StatusList(model)
-                        "archive" -> PullToSync(model, Modifier.fillMaxSize()) { ArchiveList(model) }
-                        "trash" -> PullToSync(model, Modifier.fillMaxSize()) { TrashList(model) }
-                        "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
+                        "archive" -> PullToFind(model, Modifier.fillMaxSize()) { ArchiveList(model) }
+                        "trash" -> PullToFind(model, Modifier.fillMaxSize()) { TrashList(model) }
+                        "review" -> PullToFind(model, Modifier.fillMaxSize()) { ReviewList(model) }
                         "calendar" -> CalendarList(model)
                         "settings" -> SettingsList(model)
                         "savedSearch" -> SavedSearchList(model)
@@ -192,7 +192,7 @@ fun QuickList(model: InboxViewModel, modifier: Modifier) = with(model) {
     BackHandler(enabled = failedAction == null && menu.dialog != null) { menu.backInDialog() }
     Box(modifier) {
         when (menu.list) {
-            "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
+            "review" -> PullToFind(model, Modifier.fillMaxSize()) { ReviewList(model) }
             "calendar" -> CalendarList(model)
         }
     }

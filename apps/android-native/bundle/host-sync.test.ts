@@ -78,27 +78,6 @@ afterEach(() => {
     }
 });
 
-describe('pull down to sync', () => {
-    it('asks for setup while sync is off, runs no cycle, and logs the outcome', async () => {
-        const fixture = host();
-        expect(await fixture.sync.pullSync()).toEqual({ indicator: 'error', toast: {
-            title: 'Notice', message: 'Please set up sync first', tone: 'warning', durationMs: 3600,
-        } });
-        expect(fixture.sync.state().cycles).toBe(0);
-        expect(fixture.entries.filter((entry) => entry.context?.releaseCheck === 'v1.3.8/native-pull-sync').map((entry) => entry.context))
-            .toEqual([{ releaseCheck: 'v1.3.8/native-pull-sync', outcome: 'error', toast: 'yes' }]);
-    });
-
-    it('runs one manual cycle on a configured backend, and a failed one ends on the error flash', async () => {
-        globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
-        const fixture = host({ [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_URL_KEY]: 'https://cloud.example.com/v1/data' }, false, async () => {
-            throw new Error('ordinary local read failure');
-        });
-        expect(await fixture.sync.pullSync()).toMatchObject({ indicator: 'error', toast: { title: 'Sync failed', tone: 'error' } });
-        expect(fixture.sync.state().cycles).toBe(1);
-    });
-});
-
 describe('native background sync binding', () => {
     it('manual sync preserves fatal cleanup identity without a cycle increment or any post-fatal host work', async () => {
         globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;

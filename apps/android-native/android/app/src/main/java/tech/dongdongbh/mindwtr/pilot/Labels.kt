@@ -11,7 +11,7 @@ import java.util.Collections
 
 val LABEL_KEYS = listOf(
     "things.moved", "things.created", "things.headingFailed", "things.inbox", "things.dropFailed", "things.moveMixed", "things.moveUp", "things.moveDown", "things.moveArea",
-    "things.search", "things.sync", "things.when", "things.deadline", "things.typeDate", "things.evening", "things.reminder", "things.hours", "things.minutes", "things.clear", "things.scheduled",
+    "things.search", "things.when", "things.deadline", "things.typeDate", "things.evening", "things.reminder", "things.hours", "things.minutes", "things.clear", "things.scheduled",
     "things.checklistPasted", "things.archiveHeading", "things.archiveHeadingConfirm",
     "things.someday", "things.showLogged", "things.hideLogged", "things.rename", "things.moveArea", "things.newHeading", "things.newHeadingAbove", "things.deleteHeading",
     "quickAdd.audioNoteTitle", "quickAdd.audioErrorBody", "audio.loading", "common.play", "common.pause", "settings.feedback.actionFailed",

@@ -522,7 +522,7 @@ internal fun <T> DragList(
             val sliding = range
             if (sliding == null && (ended != null || drag.held)) return@awaitEachGesture
             if (sliding == null && !from.movable) {
-                // The long press selected the row: the rest of the gesture must not scroll or pull to sync.
+                // The long press selected the row: the rest of the gesture must not scroll or pull to search.
                 if (entry.task != null) while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
                     if (!change.pressed) break

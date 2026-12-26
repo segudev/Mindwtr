@@ -1490,10 +1490,6 @@ globalThis.MindwtrHost = {
         });
     },
 
-    pullSync(): string {
-        return submit(async () => requireSync().pullSync());
-    },
-
     ingest(requestId: string): string {
         return submit(async () => taskResult('ingest', await contract.ingestPendingCaptures({ requestId, queue: pendingCaptureQueue, lastApplied: lastAppliedRecord,
             onTextCaptureSaved: enrichAndroidCaptureTitle })));

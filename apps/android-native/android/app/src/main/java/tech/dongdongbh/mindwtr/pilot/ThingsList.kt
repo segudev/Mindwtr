@@ -115,7 +115,7 @@ internal fun ThingsList(
     }
     val c = LocalTheme.current.colors
     Box(modifier) {
-        PullToSync(model, Modifier.fillMaxSize()) {
+        PullToFind(model, Modifier.fillMaxSize()) {
             DragList(model, shown?.let { dragSource(it, name) }, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = (if (screen == null) 16.dp + LocalDockInset.current else PlusRoom) + bulkRoom(model)), before = {
                 if (shown == null) return@DragList
                 if (rows.isEmpty() && projects.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }

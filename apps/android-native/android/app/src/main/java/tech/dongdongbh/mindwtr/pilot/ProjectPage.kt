@@ -135,7 +135,7 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             val side = maxOf(12.dp, (maxWidth - 640.dp) / 2)
-            PullToSync(model, Modifier.background(c.bg).imePadding()) {
+            PullToFind(model, Modifier.background(c.bg).imePadding()) {
                 DragList(model, source, entries, Modifier.fillMaxSize().cardList(model),
                     PaddingValues(start = side, end = side, top = 4.dp, bottom = 88.dp + bulkRoom(model)), listState, before = {
                     openProjectId?.let { id ->
