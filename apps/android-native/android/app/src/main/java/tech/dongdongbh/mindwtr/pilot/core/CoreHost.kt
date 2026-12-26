@@ -472,14 +472,6 @@ class CoreHost(
     }
 
 
-    fun focus(limit: Int, controls: String = "", controlEdit: String = "", folds: String = ""): JSONObject =
-        callAsync("focus", limit, controls, controlEdit, folds)
-
-
-    fun focusWindow(key: String, offset: Int, limit: Int, revision: String, controls: String = "", folds: String = ""): JSONObject =
-        callAsync("focusWindow", key, offset, limit, revision, controls, folds)
-
-
     fun openQuickCapture(initialProps: JSONObject? = null): JSONObject = if (initialProps == null) callAsync("captureOpen")
         else callAsync("captureOpenContext", JSONObject().put("initialProps", initialProps).toString())
 

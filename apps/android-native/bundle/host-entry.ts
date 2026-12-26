@@ -48,7 +48,6 @@ import {
     resolveThemeStatusPreset,
     type AppTheme,
     type DiagnosticsLogFile,
-    type FocusTaskSectionKey,
     type SqliteClient,
     useTaskStore,
     flushPendingSave,
@@ -383,8 +382,6 @@ const widgets = typeof (globalThis.__mindwtrNative as { widgetPublish?: unknown 
     })
     : null;
 
-let todayWidgetFilterHeld = false;
-
 const nativeAppSearch = nativeSync && typeof native().appSearchInfo === 'function'
     ? createNativeAppSearch(native().appSearchInfo!(), globalThis.__mindwtrAppSearchCall as AppSearchCall | undefined, keyValue) : null;
 
@@ -596,12 +593,6 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     inboxTokens: (input) => contract.getInboxFilterTokens(input),
     archiveTokens: (input) => contract.getArchiveFilterTokens(input),
     bulk: (input) => contract.getBulkActions(input),
-    focus: ({ todayWidgetFilter: _todayWidgetFilter, ...input }: Parameters<typeof contract.getFocus>[0] & { todayWidgetFilter?: unknown }) => {
-        const reply = contract.getFocus(input);
-        return reply;
-    },
-    focusList: (input) => contract.getFocusControlsList(input),
-    focusControls: (input) => contract.getFocusControlsList(input),
 
     settingsMenu: (input) => contract.getSettingsMenu(input),
     syncBadge: () => ({ ok: true, value: nativeSync?.badgeView() ?? { state: 'hidden', color: null, accessibilityLabel: null, icon: null } }),
@@ -684,7 +675,6 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     }),
 
     shareCard: (input) => readShareCard(input, contract),
-    focusRowMenus: (input) => contract.getFocusRowMenus(input),
 };
 
 const draftOnly = (input: never, command: () => Promise<Reply>): Promise<Reply> => ((input as { owner?: { kind?: unknown } } | null)?.owner?.kind === 'task'
@@ -933,25 +923,6 @@ globalThis.MindwtrHost = {
         });
     },
 
-    focus(limit: number, controls = '', controlEdit = '', folds = ''): string {
-        return submit(async () => {
-            const { todayWidgetFilter, ...edit } = controlEdit ? JSON.parse(controlEdit) : {};
-            if (todayWidgetFilter === 'hold' || todayWidgetFilter === 'release') todayWidgetFilterHeld = todayWidgetFilter === 'hold';
-            requireSaved();
-            const focus = unwrap(contract.getFocus({ limit, ...(controls ? { controls: JSON.parse(controls) } : {}), ...(Object.keys(edit).length ? { controlEdit: edit } : {}),
-                ...(folds ? { collapsedGroupIds: JSON.parse(folds) } : {}) }));
-            if (!todayWidgetFilterHeld) widgets?.focusFilter(focus.controls?.widgetFilter);
-            return focus;
-        });
-    },
-
-    focusWindow(key: string, offset: number, limit: number, revision: string, controls = '', folds = ''): string {
-        return submit(async () => {
-            requireSaved();
-            return unwrap(contract.getFocusSectionWindow({ key: key as FocusTaskSectionKey, offset, limit, revision, ...(controls ? { controls: JSON.parse(controls) } : {}),
-                ...(folds ? { collapsedGroupIds: JSON.parse(folds) } : {}) }));
-        });
-    },
     taskView(json: string): string {
         return submit(async () => {
             requireSaved();

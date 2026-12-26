@@ -1,13 +1,9 @@
 import {
     buildAndroidWidgetPublication,
-    getFocusWidgetFilter,
     logInfo,
     logWarn,
-    setFocusWidgetFilter,
     useTaskStore,
     WIDGET_FOCUS_AVAILABLE_LIST_ID,
-    type FilterCriteria,
-    type SortField,
     type WidgetSystemColorScheme,
 } from '@mindwtr/core';
 
@@ -49,15 +45,13 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
         
         const state = useTaskStore.getState();
         const input = bridge.inputs();
-        const focusFilter = getFocusWidgetFilter();
         const built = [state._allTasks, state._allProjects, state._allSections, state._allAreas, state.settings, JSON.stringify(input),
-            focusFilter, Math.floor(Date.now() / 60_000)];
+            Math.floor(Date.now() / 60_000)];
         if (!input.stale && lastBuild && built.every((value, index) => value === lastBuild![index])) return false;
         if (!bridge.ready()) return false;
         const data = { tasks: state._allTasks, projects: state._allProjects, sections: state._allSections, areas: state._allAreas, settings: state.settings ?? {} };
         const publication = buildAndroidWidgetPublication(data, 'en', {
             systemColorScheme: input.systemColorScheme,
-            focusFilter,
             systemLocale: input.systemLocale,
             listSelections: input.listSelections,
         });
@@ -133,10 +127,6 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
         flush(): boolean {
             if (timer === null && !storeChangePending && !bridge.inputs().stale) return false;
             return publish();
-        },
-
-        focusFilter(filter: { criteria: FilterCriteria; sortBy: SortField; sortOrder: 'asc' | 'desc' | null } | undefined) {
-            if (filter && setFocusWidgetFilter({ criteria: filter.criteria, sortBy: filter.sortBy, sortOrder: filter.sortOrder ?? undefined })) schedule(PUBLISH_DELAY_MS);
         },
     };
 };

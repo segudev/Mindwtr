@@ -1,5 +1,4 @@
 import { normalizeWidgetTokenListId } from './widget-lists';
-import { getFocusWidgetFilter } from './focus-widget-filter';
 import type { Language } from './i18n';
 import type { AppData } from './types';
 import { createWidgetPayloadProjection } from './widget-payload';
@@ -24,6 +23,5 @@ export function resolveWidgetListDestination(data: AppData, language: Language, 
 
     return createWidgetPayloadProjection(data, language, {
         listIds: [id],
-        focusFilter: getFocusWidgetFilter(),
     }).getTaskList(id);
 }

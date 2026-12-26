@@ -47,7 +47,6 @@ internal object ProcessCoreHost {
         val menuPage: MenuPage?,
         val editor: TaskEditor? = null,
         val screen: Screen = Screen.Inbox,
-        val focus: FocusView? = null,
         val projects: ProjectsView? = null,
         val project: ProjectDetail? = null,
         val areas: AreaFilter? = null,

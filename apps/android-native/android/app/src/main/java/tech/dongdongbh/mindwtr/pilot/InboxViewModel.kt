@@ -184,10 +184,10 @@ private const val VIEW_WINDOW = 100
 private class Stepped(val view: EditorModel, val checklist: String?, val focusId: String?)
 
 
-private data class Depth(val focus: Map<String, Int>, val project: String?, val projectItems: Int, val controls: String, val initial: Boolean = false)
+private class Depth(val project: String?, val projectItems: Int)
 
 
-private class Lists(val focus: FocusView?, val projects: ProjectsView?, val projectId: String?, val project: ProjectDetail?, val areas: AreaFilter)
+private class Lists(val all: Boolean, val projects: ProjectsView?, val projectId: String?, val project: ProjectDetail?, val areas: AreaFilter)
 
 
 class InboxViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
@@ -205,18 +205,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     var screen by mutableStateOf(Screen.entries.firstOrNull { it.name == saved.get<String>("screen") }
         ?: Screen.Today); private set
-    var focus by mutableStateOf<FocusView?>(null); private set
-
-
-    var focusRevision by mutableStateOf(""); private set
     var projects by mutableStateOf<ProjectsView?>(null); private set
 
     var openProjectId by mutableStateOf(saved.get<String>("project")); private set
     var projectReturn = projectReturnOf(saved.get<String>("projectReturn")); private set
     var project by mutableStateOf<ProjectDetail?>(null); private set
     private val prefs = viewPrefs(app)
-
-    var focusView by mutableStateOf(FocusViewState.read(prefs)); private set
 
     var projectsView by mutableStateOf(ProjectsViewState.read(prefs)); private set
 
@@ -487,7 +481,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         ProcessCoreHost.listenSync(syncListener)
         viewModelScope.launch { while (true) { kotlinx.coroutines.delay(ARCHIVE_RETENTION_MS); runArchiveRetention() } }
         saved["projectRequestId"] = projectRequestId
-        val at = depth().copy(initial = true)
+        val at = depth()
         val savedDraft = editorKey?.let(drafts::read)
         drafts.deleteExcept(if (savedDraft != null) editorKey else null)
         if (savedDraft == null) keepKey(null)
@@ -531,7 +525,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 ui {
                     if (restoreInbox && entries.head == null) show(Screen.Inbox)
                     host = runtime; showLists(lists, ++issued); writable = true; loading = false
-                    initialFocus = lists.focus
 
                     if (screen == Screen.Projects && lists.projects == null) refreshProjects()
                     if (slowStart) logSlowStart(runtime, "boot")
@@ -695,8 +688,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         pending.editor?.let(::keepEditor)
 
         pending.menuPage?.let(menu::restorePage)
-        focus = pending.focus
-        focusRevision = pending.focus?.revision.orEmpty()
         projects = pending.projects
         keepProject(pending.project?.projectId)
         project = pending.project
@@ -1244,63 +1235,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    private var initialFocus: FocusView? = null
-
-    internal fun needsFocusReadOnResume(): Boolean {
-        val first = initialFocus
-        initialFocus = null
-        return first == null || first !== focus || first.needsExpansion(focusView)
-    }
-
-    private fun FocusView.needsExpansion(state: FocusViewState) = sections.any {
-        state.shows(it.key, it.keepsOpen) && it.rows.size < minOf(it.rowTotal, PAGE)
-    }
-
-    fun refreshFocus() {
-
-        if (focus == null && busy) return menu.whenIdle(::refreshFocus)
-        val depth = focus.depth()
-        val controls = menu.focusControls.state.toString()
-        background(listOf(Part.Focus), { runtime -> readFocus(runtime, null, depth, controls) }) { view, mine -> if (fresh(mine, Part.Focus)) showFocus(view) }
-    }
-
-
-    fun loadMoreFocus(key: String) {
-        val view = focus?.copy(revision = focusRevision) ?: return
-        val depth = view.depth() + (key to (view.section(key)?.rows?.size ?: 0) + PAGE)
-        val mine = ++issued
-        perform { runtime ->
-            val next = readFocus(runtime, view, depth, view.state.toString())
-            ui { if (fresh(mine, Part.Focus)) showFocus(next) }
-        }
-    }
-
-
-    internal fun editFocusControls(edit: JSONObject) {
-        val depth = focus.depth()
-        val controls = menu.focusControls.state.toString()
-        val mine = ++issued
-        perform { runtime ->
-            val next = readFocus(runtime, null, depth, controls, edit.toString())
-            ui { if (fresh(mine, Part.Focus)) showFocus(next) }
-        }
-    }
-
-
-    private fun showFocus(view: FocusView?) {
-        focusRevision = view?.revision.orEmpty()
-
-        if (view != null && focus?.sameShown(view) == true) return
-        focus = view
-        view?.let(menu.focusControls::adopt)
-    }
-
-
-
-    private fun FocusView?.depth(): Map<String, Int> = this?.sections?.associate { it.key to it.rows.size }.orEmpty()
-
-    private fun depth() = Depth(focus.depth(), openProjectId, maxOf(PAGE, project?.items?.size ?: 0), menu.focusControls.state.toString())
-
+    private fun depth() = Depth(openProjectId, maxOf(PAGE, project?.items?.size ?: 0))
 
     fun toggle(group: String) {
         val view = projectsView
@@ -1387,37 +1322,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         projectsView.save(prefs)
     }
 
-
-    fun toggleFocusSection(key: String, shown: Map<String, Boolean>) {
-        focusView = focusView.toggledSection(key, shown)
-        focusView.save(prefs)
-        if (focus?.needsExpansion(focusView) == true) refreshFocus()
-    }
-
-
-    private fun focusFolds() = GroupCollapse.all(prefs, "focus-next", 200).apply {
-        GroupCollapse.axis(prefs, "focus-schedule", "schedule", 200).let { later -> for (index in 0 until later.length()) put(later.getString(index)) }
-    }
-
-
-    fun toggleFocusGroup(heading: JSONObject) {
-        val axis = heading.getString("axis")
-        GroupCollapse.toggle(prefs, if (axis == "schedule") "focus-schedule" else "focus-next", axis, heading.getString("id"))
-        refreshFocus()
-    }
-
-
-    fun setFocusDetails(on: Boolean) {
-        focusView = focusView.withDetails(on)
-        focusView.save(prefs)
-    }
-
-
-    fun toggleFocusOnly() {
-        focusView = focusView.toggledFocusOnly()
-        focusView.save(prefs)
-        if (focus?.needsExpansion(focusView) == true) refreshFocus()
-    }
 
     fun showAreaSheet(open: Boolean) { areaSheet = open }
 
@@ -2429,31 +2333,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    private fun readFocus(runtime: CoreHost, start: FocusView?, depth: Map<String, Int>, controls: String, edit: String = "", initial: Boolean = false): FocusView {
-        val folds = focusFolds().toString()
-        var view = start ?: FocusView.parse(runtime.focus(if (initial) FIRST_PAGE else PAGE, controls, edit, folds))
-        val state = view.state.toString()
-        for ((key, want) in depth) {
-            while (true) {
-                val loaded = view.section(key) ?: break
-                if (loaded.rows.size >= minOf(want, loaded.rowTotal)) break
-                val next = try {
-                    view.append(runtime.focusWindow(key, loaded.rows.size, PAGE, view.revision, state, folds))
-                } catch (failure: Exception) {
-                    if (failure.message?.startsWith("STALE_REVISION") != true) throw failure
-
-                    return if (start == null) view else readFocus(runtime, null, depth, state)
-                }
-                if (next.section(key)?.rows?.size == loaded.rows.size) break
-                view = next
-            }
-        }
-        return view
-    }
-
-
     private fun read(runtime: CoreHost, at: Depth, shown: Screen? = null) = Lists(
-        if (shown == null) readFocus(runtime, null, at.focus, at.controls, initial = at.initial) else null,
+        shown == null,
         if (shown == null || shown == Screen.Projects) ProjectsView.parse(runtime.projects(projectTagFilter)) else null,
         at.project,
         if (shown == null || shown == Screen.Projects) readOpen(runtime, at) else null,
@@ -2462,7 +2343,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     private fun showLists(lists: Lists, mine: Long) {
-        lists.focus?.let { if (fresh(mine, Part.Focus)) { showFocus(it); readSucceeded() } }
+        if (lists.all && fresh(mine, Part.All)) readSucceeded()
 
         lists.projects?.let { read ->
             if (fresh(mine, Part.Projects)) projects = read
@@ -2484,7 +2365,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private val shownAt = HashMap<Part, Long>()
 
 
-    internal enum class Part { Focus, Projects, Project, ProjectDetails, Areas, Editor, TaskView, Search, Menu, More, MenuDialog }
+    internal enum class Part { All, Projects, Project, ProjectDetails, Areas, Editor, TaskView, Search, Menu, More, MenuDialog }
 
 
     internal fun issue(): Long = ++issued
@@ -2530,7 +2411,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             if (message.startsWith("SAVE_FAILED")) {
                 val failed = FailedAction("storage", "")
                 Log.w(CoreHost.TAG, "Core background read failed lock=storage")
-                ProcessCoreHost.recordFailure(ProcessCoreHost.PendingFailure(failed, message, menu.page, editor, screen, focus, projects, project, areaFilter))
+                ProcessCoreHost.recordFailure(ProcessCoreHost.PendingFailure(failed, message, menu.page, editor, screen, projects, project, areaFilter))
                 failedAction = failed
             }
         }
@@ -2574,7 +2455,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 Log.e(CoreHost.TAG, "Core action failed action=${action?.kind ?: "read"} lock=${failed?.kind ?: "none"} ${failureForLog(failure)}")
 
                 if (failed != null) {
-                    ProcessCoreHost.recordFailure(ProcessCoreHost.PendingFailure(failed, message, menu.page, editor, screen, focus, projects, project, areaFilter))
+                    ProcessCoreHost.recordFailure(ProcessCoreHost.PendingFailure(failed, message, menu.page, editor, screen, projects, project, areaFilter))
                 }
                 if (stale) acknowledged(action!!)
                 else ui {

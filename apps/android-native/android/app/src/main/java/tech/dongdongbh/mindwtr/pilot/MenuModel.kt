@@ -222,8 +222,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     val calendar by lazy { CalendarModel(this, saved) }
 
-    val focusControls = FocusModel(this, saved)
-
     private val linkTitleListener: (JSONObject) -> Unit = { event -> if (event.optString("type") == "linkTitle") shell.ui { whenIdle { shell.refresh() } } }
 
     init {
@@ -308,7 +306,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     fun openTile(id: String) {
         when (id) {
             "inbox" -> openTab(Screen.Inbox)
-            "today", "focus" -> { focusControls.openMainFocus(); openTab(Screen.Today) }
+            "today", "focus" -> openTab(Screen.Today)
             "upcoming", "anytime" -> openRoute("/$id")
             "waiting" -> open(MenuScreen.Waiting)
             "someday" -> open(MenuScreen.Someday)
@@ -1451,8 +1449,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
             if (refused && action.kind == "calendarCreate") shell.ui { calendar.refused(action) }
 
-            if (refused && action.kind == "focusSave") shell.ui { focusControls.refused(action) }
-
 
             if (refused && action.kind in SETTINGS_KINDS) { shell.ui { settings.refused(action, failure) }; if (action.kind == "gtdSetting") return@perform
                 if (action.kind == "calendarSetting") { shell.acknowledged(action); return@perform } }
@@ -1596,7 +1592,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             "calendarAction", "calendarCreate" -> calendar.done(action, reply)
             "boardCreate" -> reply.optJSONObject("open")?.let { open -> whenIdle { shell.openEditor(open.getString("taskId"), "task") } }
             "bulkAction" -> bulkDone(action, reply)
-            "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder" -> focusControls.done(action, reply)
             in SETTINGS_KINDS -> settings.done(action, reply)
 
             "bulkCreate" -> dialog?.takeIf { it.optString("kind") == "organize" }?.let { open ->

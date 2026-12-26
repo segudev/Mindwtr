@@ -11,64 +11,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 
-const val FOCUS_VIEW_KEY = "mindwtr:view:focus:v1"
-
 const val PROJECT_SHOW_COMPLETED_KEY = "mindwtr:view:project-detail:show-completed:v1"
 
 const val PROJECTS_VIEW_KEY = "mindwtr:view:projects:v1"
-
-val FOCUS_SECTION_KEYS = listOf("focus", "schedule", "next", "upcoming", "reviewDue", "reviewProjects")
-
-val FOCUS_FOLDED_BY_DEFAULT = setOf("next", "upcoming")
-
-
-class FocusViewState(private val raw: JSONObject, val expanded: Map<String, Boolean>) {
-    // Next Actions and Upcoming are not part of today's focus, so they start folded until opened.
-    fun isOpen(key: String) = expanded[key] ?: (key !in FOCUS_FOLDED_BY_DEFAULT)
-
-
-    val showDetails: Boolean get() = raw.optBoolean("showDetails", false)
-
-    fun with(changes: Map<String, Boolean>): FocusViewState = FocusViewState(raw, expanded + changes)
-
-    val focusOnly: Boolean get() = raw.optBoolean("focusOnly", false)
-
-    fun shows(key: String, keepsOpen: Boolean): Boolean = isOpen(key) || focusOnly && keepsOpen
-
-    fun toggledFocusOnly(): FocusViewState =
-        FocusViewState(JSONObject(raw.toString()).put("focusOnly", !focusOnly), FOCUS_SECTION_KEYS.associateWith { focusOnly || it == "focus" })
-
-    fun toggledSection(key: String, shown: Map<String, Boolean>): FocusViewState =
-        FocusViewState(JSONObject(raw.toString()).put("focusOnly", false), expanded + shown + (key to !(shown[key] ?: isOpen(key))))
-
-    fun withDetails(on: Boolean): FocusViewState = FocusViewState(JSONObject(raw.toString()).put("showDetails", on), expanded)
-
-
-    fun save(prefs: SharedPreferences) {
-        val sections = JSONObject()
-        for (key in FOCUS_SECTION_KEYS) sections.put(key, isOpen(key))
-        sections.put("nextActions", isOpen("next"))
-        val out = JSONObject(raw.toString()).put("showDetails", raw.optBoolean("showDetails", false)).put("expandedSections", sections)
-        prefs.edit().putString(FOCUS_VIEW_KEY, out.toString()).apply()
-    }
-
-    companion object {
-
-        fun read(prefs: SharedPreferences): FocusViewState {
-            val raw = runCatching { JSONObject(prefs.getString(FOCUS_VIEW_KEY, null) ?: "{}") }.getOrDefault(JSONObject())
-            val stored = raw.optJSONObject("expandedSections") ?: JSONObject()
-            val expanded = HashMap<String, Boolean>()
-            // Sections folded by default open again only within a session, so each launch starts them folded.
-            for (key in FOCUS_SECTION_KEYS - FOCUS_FOLDED_BY_DEFAULT) {
-
-                val value = stored.opt(key).takeIf { it is Boolean } ?: if (key == "next") stored.opt("nextActions") else null
-                if (value is Boolean) expanded[key] = value
-            }
-            return FocusViewState(raw, expanded)
-        }
-    }
-}
-
 
 data class ProjectsViewState(val collapsedAreas: Set<String>, val showDeferred: Boolean, val showArchived: Boolean) {
     fun save(prefs: SharedPreferences) {
