@@ -31,7 +31,7 @@ android {
 
 
         buildConfigField("String", "QUICKJS_ENGINE", quoted("quickjs-$quickjsVersion"))
-        buildConfigField("String", "RN_NAME", quoted("Mindwtr"))
+        buildConfigField("String", "RN_NAME", quoted("Mind"))
         buildConfigField("String", "RN_VERSION", quoted(releaseVersionName))
 
         externalNativeBuild { cmake { cppFlags += "-std=c++17 -Wall -Wextra -Werror" } }
@@ -55,23 +55,23 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 
     buildTypes {
-        getByName("debug") { launcherIdentity("mindwtr-native-dev", "Exploration") }
+        getByName("debug") { launcherIdentity("mindwtr-native-dev", "Mind") }
 
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
-            launcherIdentity("mindwtr", "Mindwtr")
+            launcherIdentity("mindwtr", "Mind")
         }
 
-        // The "Exploration" app as it should run on the phone: same application ID and key as debug, so it
+        // The "Mind" app as it should run on the phone: same application ID and key as debug, so it
         // installs over it and keeps its data, but optimized like a release.
         create("phone") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
-            launcherIdentity("mindwtr-native-dev", "Exploration")
+            launcherIdentity("mindwtr-native-dev", "Mind")
         }
     }
 

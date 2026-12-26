@@ -4,5 +4,5 @@
 
     <style name="Theme.NativeDev" parent="android:Theme.Material.NoActionBar" />
 
-    <color name="splashscreen_background">#0b1020</color>
+    <color name="splashscreen_background">#0c0c0c</color>
 </resources>

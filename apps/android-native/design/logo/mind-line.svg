@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="Mind">
+  <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round">
+    <path d="M40.5 96H54M138 96H151.5"/>
+    <circle cx="96" cy="96" r="42"/>
+    <path fill="#fff" stroke-linejoin="round" d="M54 96a42 42 0 0 1 84 0Z"/>
+  </g>
+</svg>

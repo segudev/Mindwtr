@@ -19,7 +19,7 @@ There are three build types:
 | Build | Application ID | Use |
 | --- | --- | --- |
 | debug | `tech.dongdongbh.mindwtr.nativeclient.dev` | Development. It uses about three times the memory of `phone` |
-| phone | `tech.dongdongbh.mindwtr.nativeclient.dev` | "Exploration" for daily use, optimized like a release |
+| phone | `tech.dongdongbh.mindwtr.nativeclient.dev` | "Mind" for daily use, optimized like a release |
 | release | `tech.dongdongbh.mindwtr` | Needs a release key |
 
 `./gradlew :app:assemblePhone -Pmindwtr.abis=arm64-v8a` makes `app/build/outputs/apk/phone/app-phone.apk`. It has the same application ID and key as debug, so `adb install -r` puts it over the debug build and keeps the data.
